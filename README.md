@@ -25,6 +25,7 @@ Built on top of [`fholmer/qmk_firmware` (`yunzii` branch)](https://github.com/fh
   - **Caps Word** enabled (`Both Shifts` or `Fn + Caps Lock`)
   - **Caps Lock** lights the Caps Lock key white; **Caps Word** lights it cyan
   - **34 RGB Matrix modes** including reactive keypress effects (`RGB_MATRIX_KEYPRESSES`)
+  - **Linux/Ubuntu Standby Resume:** Includes `USB_SUSPEND_WAKEUP_DELAY 200` alongside the `BKP->DR10` DFU fix and deep-sleep wake clock fix
 
 ---
 

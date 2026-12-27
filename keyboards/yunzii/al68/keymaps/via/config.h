@@ -17,6 +17,9 @@
 #define TAPPING_TERM 180
 #define BOTH_SHIFTS_TURNS_ON_CAPS_WORD
 
+// Give Linux/Ubuntu USB host controllers time to settle after standby resume
+#define USB_SUSPEND_WAKEUP_DELAY 200
+
 // Enable reactive RGB matrix effects on keypress
 #define RGB_MATRIX_KEYPRESSES
 #define RGB_MATRIX_DEFAULT_MODE RGB_MATRIX_SOLID_COLOR

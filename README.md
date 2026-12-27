@@ -1,8 +1,8 @@
-# YUNZII AL68 — Custom QMK + VIA Firmware
+# YUNZII AL68 — Custom QMK Firmware (Vial & VIA)
 
-Custom **QMK Userspace** firmware with full **VIA** support (live keymap, encoder, macro, and RGB Matrix configuration) for the **YUNZII AL68** tri-mode 65% mechanical keyboard.
+Custom **QMK Userspace** firmware with both **Vial (`vial.rocks`, recommended)** and **VIA (`usevia.app`)** builds for the **YUNZII AL68** tri-mode 65% mechanical keyboard.
 
-Built on top of [`fholmer/qmk_firmware` (`yunzii` branch)](https://github.com/fholmer/qmk_firmware/tree/yunzii), which combines YUNZII's STM32F103 port, full Bluetooth / 2.4 GHz wireless & battery ADC drivers, the DFU bootloader `BKP->DR10` fix, factory USB IDs (`0x4D4B:0x304E`), fixed encoder direction, wireless status indicator bar, and deep-sleep reliability fixes.
+Built on top of [`fholmer/qmk_firmware` (`yunzii` branch)](https://github.com/fholmer/qmk_firmware/tree/yunzii) (and ported onto [`vial-kb/vial-qmk`](https://github.com/vial-kb/vial-qmk)), combining YUNZII's STM32F103 port, full Bluetooth / 2.4 GHz wireless & battery ADC drivers, the DFU bootloader `BKP->DR10` fix, factory USB IDs (`0x4D4B:0x304E`), fixed encoder direction, wireless status indicator bar, deep-sleep reliability fixes, and `USB_SUSPEND_WAKEUP_DELAY 200` for Linux/Ubuntu standby resume.
 
 ---
 
@@ -74,14 +74,19 @@ Prerequisites (Ubuntu/Debian):
 - `fholmer/qmk_firmware` (`yunzii` branch) cloned at `/srv/GIT/qmk_firmware` (override with `QMK_HOME=...`)
 
 ```bash
-# Verify VIA JSON matches firmware definitions and compile build/yunzii_al68_via.bin
+# Build Vial firmware (recommended — full visual dial mapper, VialRGB, Tap Dance, Combos, no JSON upload)
+make build-vial
+
+# Build VIA firmware + verify VIA JSON matches firmware definitions
 make build
 
-# Only validate VIA JSON against QMK source
-make verify
+# Build both Vial and VIA binaries
+make all
 ```
 
-Compiled firmware output: `build/yunzii_al68_via.bin` (~55 KB; `STM32F103xB` has 116 KB available after bootloader & wear-leveling EEPROM).
+Compiled firmware outputs:
+- **Vial:** `build/yunzii_al68_vial.bin` (~67 KB; `STM32F103xB` has 116 KB available after bootloader & wear-leveling EEPROM)
+- **VIA:** `build/yunzii_al68_via.bin` (~55 KB)
 
 ---
 
@@ -106,6 +111,21 @@ Use any of these three methods:
   2. Open `build/yunzii_al68_via.bin`.
   3. Put the keyboard into bootloader mode — wait for the yellow STM32 DFU connected message.
   4. Click **Flash**.
+
+---
+
+## Using Vial (`vial.rocks`) — Recommended
+
+1. Flash `build/yunzii_al68_vial.bin` (`dfu-util -a 2 -d 1EAF:0003 -D build/yunzii_al68_vial.bin`).
+2. Connect via **USB-C** and open [https://vial.rocks](https://vial.rocks) in Chrome/Chromium (or the Vial desktop app).
+3. Click **Start Vial** and authorize **YUNZII AL68** — **no JSON upload needed** (the layout is compressed inside the firmware).
+4. On every layer (`0`–`3`), the rotary knob appears as three clickable controls with the full visual keycode palette:
+   - Knob key (`0,14`): **Press**
+   - `↺` (`0,0`): **Rotate Counterclockwise**
+   - `↻` (`0,1`): **Rotate Clockwise**
+5. Wireless & battery keycodes appear under **User** (`USB`, `BT 1`, `BT 2`, `BT 3`, `2.4G`, `BATT`).
+6. **Lighting** uses **VialRGB** (auto-discovers all 34 compiled RGB Matrix effects).
+7. If Vial asks to **Unlock** (for editing macros, `QK_BOOT`, or security settings), hold **`Esc` + `Enter`** together until the unlock bar completes.
 
 ---
 

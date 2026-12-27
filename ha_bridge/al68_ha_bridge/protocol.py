@@ -97,6 +97,9 @@ RGB_EFFECTS: list[str] = [
     "Starlight Dual Sat",
     "Starlight Dual Hue",
     "Riverflow",
+    "VialRGB Direct",
+    "Solid Splash Inverted",
+    "Solid Multisplash Inverted",
 ]
 RGB_EFFECT_TO_ID: dict[str, int] = {name.lower(): idx for idx, name in enumerate(RGB_EFFECTS)}
 

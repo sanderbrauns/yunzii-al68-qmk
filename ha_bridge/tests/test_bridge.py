@@ -119,13 +119,17 @@ def test_notify_encode() -> None:
 
 def test_rgb_effects_match_vial_firmware_config() -> None:
     repo_root = Path(__file__).resolve().parents[2]
-    vial_cfg = (repo_root / "keyboards" / "yunzii" / "al68" / "keymaps" / "vial" / "config.h").read_text()
+    vial_dir = repo_root / "keyboards" / "yunzii" / "al68" / "keymaps" / "vial"
+    vial_cfg = (vial_dir / "config.h").read_text()
     macros = re.findall(r"^\s*#define\s+ENABLE_RGB_MATRIX_(\w+)", vial_cfg, re.M)
-    # RGB_EFFECTS = ["All Off", "Solid Color", ...enabled macros]
-    assert len(RGB_EFFECTS) == len(macros) + 2
-    for effect_name, macro in zip(RGB_EFFECTS[2:], macros):
+    user_inc = (vial_dir / "rgb_matrix_user.inc").read_text()
+    custom_effects = re.findall(r"^\s*RGB_MATRIX_EFFECT\s*\(\s*(\w+)\s*\)", user_inc, re.M)
+    # RGB_EFFECTS = ["All Off", "Solid Color", ...enabled macros, "VialRGB Direct", ...custom effects]
+    expected = ["ALL_OFF", "SOLID_COLOR", *macros, "VIALRGB_DIRECT", *custom_effects]
+    assert len(RGB_EFFECTS) == len(expected)
+    for effect_name, expected_name in zip(RGB_EFFECTS, expected):
         norm = re.sub(r"[^A-Z0-9]+", "_", effect_name.upper()).strip("_")
-        assert norm == macro
+        assert norm == expected_name
 
 
 def test_evdev_device_matching() -> None:

@@ -98,4 +98,7 @@ RGB_EFFECT_LIST: list[str] = [
     "Starlight Dual Sat",
     "Starlight Dual Hue",
     "Riverflow",
+    "VialRGB Direct",
+    "Solid Splash Inverted",
+    "Solid Multisplash Inverted",
 ]

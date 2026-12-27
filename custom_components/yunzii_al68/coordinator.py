@@ -50,6 +50,16 @@ class YunziiAL68Coordinator(DataUpdateCoordinator[YunziiAL68State]):
             update_interval=None,
         )
         self.data = YunziiAL68State()
+        self._key_listeners: list[Any] = []
+
+    def register_key_listener(self, callback_fn: Any) -> Any:
+        self._key_listeners.append(callback_fn)
+
+        def _unsub() -> None:
+            if callback_fn in self._key_listeners:
+                self._key_listeners.remove(callback_fn)
+
+        return _unsub
 
     def apply_bridge_status(self, *, connected: bool, usb_connected: bool | None = None) -> None:
         self.data.bridge_connected = connected
@@ -104,3 +114,5 @@ class YunziiAL68Coordinator(DataUpdateCoordinator[YunziiAL68State]):
         self.data.bridge_connected = True
         self.data.last_key = key
         self.async_set_updated_data(self.data)
+        for listener in list(self._key_listeners):
+            listener(key)

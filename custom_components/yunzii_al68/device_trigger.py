@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant.components.device_automation import DEVICE_TRIGGER_BASE_SCHEMA
 from homeassistant.components.homeassistant.triggers import event as event_trigger
 from homeassistant.const import CONF_DEVICE_ID, CONF_DOMAIN, CONF_PLATFORM, CONF_TYPE
@@ -15,11 +13,21 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, EVENT_KEYPRESS, TRIGGER_KEYS
 
+# Home Assistant 2026 migrated DEVICE_TRIGGER_BASE_SCHEMA from voluptuous to probatio.
+# Match whichever schema library owns DEVICE_TRIGGER_BASE_SCHEMA so both HA 2024-2025 and 2026+ work.
+try:
+    import probatio as _schema_lib
+
+    if not isinstance(DEVICE_TRIGGER_BASE_SCHEMA, _schema_lib.Schema):
+        import voluptuous as _schema_lib  # type: ignore[no-redef]
+except ImportError:
+    import voluptuous as _schema_lib  # type: ignore[no-redef]
+
 TRIGGER_TYPES: set[str] = {f"{key.lower()}_pressed" for key in TRIGGER_KEYS} | {"any_key_pressed"}
 
 TRIGGER_SCHEMA = DEVICE_TRIGGER_BASE_SCHEMA.extend(
     {
-        vol.Required(CONF_TYPE): vol.In(TRIGGER_TYPES),
+        _schema_lib.Required(CONF_TYPE): _schema_lib.In(TRIGGER_TYPES),
     }
 )
 
@@ -62,9 +70,9 @@ async def async_attach_trigger(
 
     event_config = event_trigger.TRIGGER_SCHEMA(
         {
-            event_trigger.CONF_PLATFORM: "event",
-            event_trigger.CONF_EVENT_TYPE: EVENT_KEYPRESS,
-            event_trigger.CONF_EVENT_DATA: event_data,
+            "platform": "event",
+            "event_type": EVENT_KEYPRESS,
+            "event_data": event_data,
         }
     )
     return await event_trigger.async_attach_trigger(

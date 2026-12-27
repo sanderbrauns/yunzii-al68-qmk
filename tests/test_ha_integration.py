@@ -71,6 +71,7 @@ def _install_ha_stubs() -> None:
         LIGHT = "light"
         SENSOR = "sensor"
         BINARY_SENSOR = "binary_sensor"
+        EVENT = "event"
 
     class EntityCategory(StrEnum):
         DIAGNOSTIC = "diagnostic"
@@ -90,6 +91,7 @@ def _install_ha_stubs() -> None:
     core.HomeAssistant = Any
     core.ServiceCall = Any
     core.CALLBACK_TYPE = Any
+    core.callback = lambda fn: fn
     sys.modules["homeassistant.core"] = core
 
     # config_entries
@@ -175,6 +177,12 @@ def _install_ha_stubs() -> None:
         def __init__(self, coordinator: Any) -> None:
             self.coordinator = coordinator
             self.hass = coordinator.hass
+
+        async def async_added_to_hass(self) -> None:
+            pass
+
+        async def async_will_remove_from_hass(self) -> None:
+            pass
 
     uc.DataUpdateCoordinator = DataUpdateCoordinator
     uc.CoordinatorEntity = CoordinatorEntity
@@ -271,6 +279,28 @@ def _install_ha_stubs() -> None:
     bs_mod.BinarySensorEntityDescription = BinarySensorEntityDescription
     bs_mod.BinarySensorEntity = BinarySensorEntity
     sys.modules["homeassistant.components.binary_sensor"] = bs_mod
+
+    # event entity
+    event_ent_mod = types.ModuleType("homeassistant.components.event")
+
+    class EventDeviceClass(StrEnum):
+        BUTTON = "button"
+
+    class EventEntity:
+        def __init__(self) -> None:
+            self.triggered: list[tuple[str, dict[str, Any]]] = []
+
+        def _trigger_event(self, event_type: str, event_attributes: dict[str, Any] | None = None) -> None:
+            if not hasattr(self, "triggered"):
+                self.triggered = []
+            self.triggered.append((event_type, event_attributes or {}))
+
+        def async_write_ha_state(self) -> None:
+            pass
+
+    event_ent_mod.EventDeviceClass = EventDeviceClass
+    event_ent_mod.EventEntity = EventEntity
+    sys.modules["homeassistant.components.event"] = event_ent_mod
 
     # device_automation + event trigger
     da_mod = types.ModuleType("homeassistant.components.device_automation")
@@ -391,6 +421,7 @@ def test_config_flow_and_full_lifecycle() -> None:
     from custom_components.yunzii_al68.binary_sensor import async_setup_entry as setup_bs
     from custom_components.yunzii_al68.config_flow import YunziiAL68ConfigFlow
     from custom_components.yunzii_al68.device_trigger import async_attach_trigger, async_get_triggers
+    from custom_components.yunzii_al68.event import async_setup_entry as setup_event
     from custom_components.yunzii_al68.light import async_setup_entry as setup_light
     from custom_components.yunzii_al68.sensor import async_setup_entry as setup_sensor
 
@@ -412,15 +443,19 @@ def test_config_flow_and_full_lifecycle() -> None:
         lights: list[Any] = []
         sensors: list[Any] = []
         bsensors: list[Any] = []
+        events: list[Any] = []
         await setup_light(hass, entry, lights.extend)
         await setup_sensor(hass, entry, sensors.extend)
         await setup_bs(hass, entry, bsensors.extend)
+        await setup_event(hass, entry, events.extend)
+        await events[0].async_added_to_hass()
         assert len(lights) == 1
         assert len(sensors) == 4
         assert len(bsensors) == 4
+        assert len(events) == 1
 
         # Globally unique IDs
-        all_ids = [e._attr_unique_id for e in lights + sensors + bsensors]
+        all_ids = [e._attr_unique_id for e in lights + sensors + bsensors + events]
         assert len(all_ids) == len(set(all_ids))
 
         # 3. WS telemetry updates entities
@@ -460,9 +495,10 @@ def test_config_flow_and_full_lifecycle() -> None:
         await lights[0].async_turn_off()
         assert hass.events[-1] == ("yunzii_al68_set_backlight", {"state": "off"})
 
-        # 5. WS keypress updates Last Key sensor & fires Device Trigger event with device_id
+        # 5. WS keypress updates Last Key sensor, EventEntity, & fires Device Trigger event
         await ws_handle_keypress(hass, conn, {"id": 2, "key": "f14", "action": "press"})
         assert sensors[3].native_value == "F14"
+        assert events[0].triggered == [("f14", {"key": "F14"})]
         assert hass.events[-1] == (
             "yunzii_al68_key",
             {"key": "F14", "action": "press", "device_id": "dev-al68-1"},

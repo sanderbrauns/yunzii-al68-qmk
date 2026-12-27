@@ -33,6 +33,7 @@ PLATFORMS: list[Platform] = [
     Platform.LIGHT,
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
+    Platform.EVENT,
 ]
 
 type YunziiAL68ConfigEntry = ConfigEntry[YunziiAL68Coordinator]

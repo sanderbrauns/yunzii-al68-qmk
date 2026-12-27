@@ -1,0 +1,50 @@
+name: Build YUNZII AL68 QMK + VIA Firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout userspace
+        uses: actions/checkout@v4
+
+      - name: Checkout fholmer/qmk_firmware (yunzii branch)
+        uses: actions/checkout@v4
+        with:
+          repository: fholmer/qmk_firmware
+          ref: yunzii
+          path: qmk_firmware
+          submodules: recursive
+
+      - name: Verify VIA JSON sync
+        env:
+          QMK_HOME: ${{ github.workspace }}/qmk_firmware
+        run: python3 scripts/verify_via_json.py
+
+      - name: Install ARM toolchain & QMK CLI
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+          python3 -m pip install --upgrade pip qmk
+          python3 -m pip install -r qmk_firmware/requirements.txt
+
+      - name: Compile yunzii/al68:via
+        env:
+          QMK_USERSPACE: ${{ github.workspace }}
+        run: |
+          cd qmk_firmware
+          qmk compile -kb yunzii/al68 -km via
+          mkdir -p ${{ github.workspace }}/dist
+          cp -f ${{ github.workspace }}/yunzii_al68_via.bin ${{ github.workspace }}/dist/ 2>/dev/null || cp -f yunzii_al68_via.bin ${{ github.workspace }}/dist/
+          cp -f ${{ github.workspace }}/via/yunzii_al68_via.json ${{ github.workspace }}/dist/
+
+      - name: Upload firmware & VIA JSON artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yunzii-al68-qmk-via
+          path: dist/

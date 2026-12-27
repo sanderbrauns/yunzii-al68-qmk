@@ -1,0 +1,141 @@
+# YUNZII AL68 — Custom QMK + VIA Firmware
+
+Custom **QMK Userspace** firmware with full **VIA** support (live keymap, encoder, macro, and RGB Matrix configuration) for the **YUNZII AL68** tri-mode 65% mechanical keyboard.
+
+Built on top of [`fholmer/qmk_firmware` (`yunzii` branch)](https://github.com/fholmer/qmk_firmware/tree/yunzii), which combines YUNZII's STM32F103 port, full Bluetooth / 2.4 GHz wireless & battery ADC drivers, the DFU bootloader `BKP->DR10` fix, factory USB IDs (`0x4D4B:0x304E`), fixed encoder direction, wireless status indicator bar, and deep-sleep reliability fixes.
+
+---
+
+## Features
+
+- **Full VIA Support (`VIA_ENABLE = yes`):**
+  - 4 VIA-editable layers: **Layer 0** (Windows/Linux Base), **Layer 1** (Windows/Linux Fn), **Layer 2** (macOS Base), **Layer 3** (macOS Fn)
+  - Per-layer rotary knob mapping via `ENCODER_MAP_ENABLE = yes`
+  - Expanded **2 KB wear-leveled EEPROM** (`WEAR_LEVELING_LOGICAL_SIZE = 2048`, `4096` backing) for 4 layers, encoder map, and ~1.3 KB of VIA macros
+  - Custom VIA V3 JSON definition ([`via/yunzii_al68_via.json`](via/yunzii_al68_via.json)) exposing all 6 AL68 wireless/battery keycodes (`KC_USB`, `KC_BLE1`, `KC_BLE2`, `KC_BLE3`, `KC_24G`, `KC_BAT`), rotary encoder `e0`, and 34 RGB Matrix effects synced 1:1 with firmware
+  - Raw HID replies work over USB even while the physical switch is in wireless mode
+- **Tri-Mode Wireless & Battery:**
+  - Physical 3-way switch selects **BT / USB / 2.4 GHz**
+  - `KC_USB` (`Fn + Tab`) overrides into wired USB mode without moving the switch (when cable is attached)
+  - `KC_BLE1`–`KC_BLE3` (`Fn + Q/W/E`): tap to switch profile, hold 3s to pair
+  - `KC_24G` (`Fn + R`): hold 3s to re-pair the 2.4 GHz dongle
+  - `KC_BAT` (`Fn + B`): hold to display battery level across keys `1`–`0` (red ≤30%, yellow 40–70%, green ≥80%)
+  - Indicator bar: BT1 blue, BT2 cyan, BT3 magenta, 2.4 GHz green (fast blink = pairing, slow blink = reconnecting, solid 3s = connected, off = USB)
+- **Typing & Indicator Extras:**
+  - **Caps Word** enabled (`Both Shifts` or `Fn + Caps Lock`)
+  - **Caps Lock** lights the Caps Lock key white; **Caps Word** lights it cyan
+  - **34 RGB Matrix modes** including reactive keypress effects (`RGB_MATRIX_KEYPRESSES`)
+
+---
+
+## Default Keymap Highlights
+
+### Layer Switching & OS Modes
+| Shortcut | Action |
+| --- | --- |
+| `Fn + A` | Switch default layer to **Windows / Linux** (Layer 0) |
+| `Fn + S` | Switch default layer to **macOS** (Layer 2, Option/Command swapped) |
+| `Left Shift + Right Shift` or `Fn + Caps` | Toggle **Caps Word** |
+
+### Rotary Knob (Editable per Layer in VIA)
+| Layer | Rotate CCW / CW | Press |
+| --- | --- | --- |
+| Layer 0 (Win/Linux Base) | Volume Down / Up | Mute |
+| Layer 1 (Win/Linux Fn) | RGB Brightness Down / Up | Play / Pause |
+| Layer 2 (macOS Base) | Volume Down / Up | Mute |
+| Layer 3 (macOS Fn) | Screen Brightness Down / Up | Play / Pause |
+
+### Wireless, Battery, RGB & System (Fn Layer)
+| Shortcut | Action |
+| --- | --- |
+| `Fn + Q / W / E` | Bluetooth 1 / 2 / 3 (tap: switch, hold 3s: pair) |
+| `Fn + R` | 2.4 GHz (hold 3s: re-pair dongle) |
+| `Fn + Tab` | `KC_USB` — force wired USB while switch is in wireless position |
+| `Fn + B` | Hold to display battery level on keys `1`–`0` |
+| `Fn + Esc` | `` ` `` / `~` |
+| `Fn + 1..=` | `F1`–`F12` (Win/Linux) / media & brightness (macOS) |
+| `Fn + PgUp / PgDn / Del` | `Home` / `End` / `Insert` |
+| `Fn + Enter` | RGB Toggle (`RM_TOGG`) |
+| `Fn + \` | Next RGB Effect (`RM_NEXT`) |
+| `Fn + Up / Down` | RGB Brightness (`RM_VALU` / `RM_VALD`) |
+| `Fn + Left / Right` | RGB Speed (`RM_SPDD` / `RM_SPDU`) |
+| `Fn + ; / '` | RGB Hue (`RM_HUED` / `RM_HUEU`) |
+| `Fn + , / .` | RGB Saturation (`RM_SATD` / `RM_SATU`) |
+| `Fn + /` | **`QK_BOOT`** — reboot into STM32 DFU bootloader for flashing |
+
+---
+
+## Building Locally
+
+Prerequisites (Ubuntu/Debian):
+- `gcc-arm-none-eabi`, `binutils-arm-none-eabi`, `libnewlib-arm-none-eabi`, `dfu-util`
+- `qmk` CLI (installed in `~/.local/qmk-venv`)
+- `fholmer/qmk_firmware` (`yunzii` branch) cloned at `/srv/GIT/qmk_firmware` (override with `QMK_HOME=...`)
+
+```bash
+# Verify VIA JSON matches firmware definitions and compile build/yunzii_al68_via.bin
+make build
+
+# Only validate VIA JSON against QMK source
+make verify
+```
+
+Compiled firmware output: `build/yunzii_al68_via.bin` (~55 KB; `STM32F103xB` has 116 KB available after bootloader & wear-leveling EEPROM).
+
+---
+
+## Flashing the YUNZII AL68
+
+> **Important:** Always connect the keyboard via **USB-C cable** with the physical mode switch set to **USB (Wired)** when flashing.
+
+### 1. Enter STM32 DFU Bootloader Mode
+Use any of these three methods:
+1. **Keycode (once this firmware is installed):** Press `Fn + /` (`QK_BOOT`).
+2. **Bootmagic:** Unplug USB, hold **Enter** (or **Esc** on stock firmware), and plug the USB cable back in.
+3. **Hardware button:** Briefly press the physical reset button on the back of the PCB.
+
+### 2. Flash `build/yunzii_al68_via.bin`
+- **Linux CLI (`dfu-util` / QMK):**
+  ```bash
+  make flash
+  ```
+  *(Or directly: `dfu-util -a 2 -d 1EAF:0003 -D build/yunzii_al68_via.bin` once the stm32duino DFU device appears.)*
+- **Windows / macOS (QMK Toolbox):**
+  1. Open **QMK Toolbox**.
+  2. Open `build/yunzii_al68_via.bin`.
+  3. Put the keyboard into bootloader mode — wait for the yellow STM32 DFU connected message.
+  4. Click **Flash**.
+
+---
+
+## Using VIA (`usevia.app`)
+
+1. Connect the AL68 via **USB-C**.
+2. Open [https://usevia.app](https://usevia.app) in a Chromium-based browser (Chrome, Edge, Brave).
+3. Go to **Settings** (gear icon) and enable **Show Design tab**.
+4. Open the **Design** tab (paintbrush icon) and click **Load** → select [`via/yunzii_al68_via.json`](via/yunzii_al68_via.json).
+   - Ensure **"Use V2 definitions (deprecated)"** is **OFF** (this is a VIA V3 definition).
+5. Switch to the **Configure** tab and authorize **YUNZII AL68 (fholmer)**.
+   - Your wireless & battery keycodes appear under **Special → Custom** (`USB`, `BT 1`, `BT 2`, `BT 3`, `2.4G`, `BATT`).
+   - Clicking the top-right knob configures press & CCW/CW rotation per layer.
+   - The **Lighting** tab controls brightness, effect (all 34 modes), speed, and color.
+
+---
+
+## Repository Structure
+
+```text
+/srv/GIT/yunzii-al68-qmk/
+├── qmk.json                                     # QMK Userspace target manifest
+├── Makefile                                     # verify, build, flash, clean targets
+├── keyboards/yunzii/al68/keymaps/via/
+│   ├── rules.mk                                 # VIA, Encoder Map, Caps Word
+│   ├── config.h                                 # 4 layers, 2 KB EEPROM, 34 RGB Matrix effects
+│   └── keymap.c                                 # Win/Mac layers, encoder map, Caps Lock/Word LED
+├── via/
+│   └── yunzii_al68_via.json                     # VIA V3 definition synced 1:1 with firmware
+├── scripts/
+│   └── verify_via_json.py                       # Automated sync checker (VID/PID, layout, keycodes, RGB)
+└── .github/workflows/
+    └── build_binaries.yml                       # GitHub Actions CI build against fholmer/qmk_firmware@yunzii
+```

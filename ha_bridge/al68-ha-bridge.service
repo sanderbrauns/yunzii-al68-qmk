@@ -1,0 +1,13 @@
+[Unit]
+Description=YUNZII AL68 Home Assistant Bridge
+After=network-online.target graphical-session.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/al68-ha-bridge/venv/bin/al68-ha-bridge --config %h/.config/al68-ha-bridge/config.yaml
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

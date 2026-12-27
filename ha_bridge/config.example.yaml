@@ -1,0 +1,67 @@
+# Copy to ~/.config/al68-ha-bridge/config.yaml and chmod 600 ~/.config/al68-ha-bridge/config.yaml
+
+home_assistant:
+  # Your Home Assistant URL on your LAN
+  url: "http://homeassistant.local:8123"
+  # Create in HA: Profile -> Security -> Long-Lived Access Tokens
+  # (You can also leave this blank and pass HA_TOKEN as an environment variable)
+  token: "PASTE_YOUR_LONG_LIVED_ACCESS_TOKEN_HERE"
+  verify_ssl: true
+  entity_prefix: "yunzii_al68"
+  # Also emit `yunzii_al68_key` HA events for every F13-F24 press (usable in HA UI automations)
+  fire_key_events: true
+
+keyboard:
+  # Poll USB Raw HID telemetry (battery %, mode, layer, backlight state) every N seconds
+  telemetry_interval_seconds: 15
+  # Smooth rate-limit for rapid rotary dial turns (seconds)
+  min_repeat_interval_seconds: 0.08
+  # Matches USB (4d4b:304e) automatically, plus BT / 2.4 GHz dongle device names
+  device_name_patterns:
+    - "yunzii"
+    - "al68"
+    - "2.4g"
+  # Set true if your 2.4 GHz dongle reports a generic name (still only listens to F13-F24)
+  listen_all_keyboards: false
+
+# Map F13-F24 (assignable in vial.rocks on any key or rotary dial layer!)
+# Works identically across USB, 2.4 GHz wireless, AND Bluetooth!
+key_actions:
+  # Example: Map Layer 1 rotary dial CCW -> F13, CW -> F14, Press -> F15 in vial.rocks
+  F13:
+    service: media_player.volume_down
+    entity_id: media_player.denon_avr_x3800h_main_zone
+
+  F14:
+    service: media_player.volume_up
+    entity_id: media_player.denon_avr_x3800h_main_zone
+
+  F15:
+    service: media_player.volume_mute
+    entity_id: media_player.denon_avr_x3800h_main_zone
+    data:
+      is_volume_muted: true
+
+  # Example: Toggle desk / office light
+  F16:
+    service: light.toggle
+    entity_id: light.office
+
+  # Example: Activate a scene
+  F17:
+    service: scene.turn_on
+    entity_id: scene.movie_night
+
+  # Example: Switch Denon X3800H input source (or Quick Select!)
+  F18:
+    service: denon_x3800h.select_quick_select
+    data:
+      zone: main
+      preset: 1
+
+  # Example: Multi-step action list on a single key
+  # F19:
+  #   - service: light.turn_off
+  #     entity_id: light.office
+  #   - service: media_player.turn_off
+  #     entity_id: media_player.denon_avr_x3800h_main_zone

@@ -1,0 +1,43 @@
+--- /srv/GIT/qmk_firmware/keyboards/yunzii/al68/al68.h	2026-12-27 17:44:20.978479489 +0100
++++ /srv/GIT/vial-qmk/keyboards/yunzii/al68/al68.h	2026-12-27 19:39:27.850156695 +0100
+@@ -39,3 +39,10 @@
+     KC_24G,
+     KC_BAT
+ };
++
++// State accessors for Home Assistant Raw HID telemetry
++uint8_t al68_get_battery_level(void);
++bool    al68_is_usb_plugged(void);
++uint8_t al68_get_mode(void);
++uint8_t al68_get_wireless_channel(void);
++bool    al68_is_wireless_connected(void);
+--- /srv/GIT/qmk_firmware/keyboards/yunzii/al68/al68.c	2026-12-27 17:44:20.978479489 +0100
++++ /srv/GIT/vial-qmk/keyboards/yunzii/al68/al68.c	2026-12-27 19:39:27.858156738 +0100
+@@ -834,3 +834,27 @@
+ 
+     return rgb_matrix_indicators_advanced_user(led_min, led_max);
+ }
++
++// ─────────────────────────────────────────────────────────────────────────────
++// State accessors for Home Assistant Raw HID telemetry
++// ─────────────────────────────────────────────────────────────────────────────
++
++uint8_t al68_get_battery_level(void) {
++    return battery_level_smooth;
++}
++
++bool al68_is_usb_plugged(void) {
++    return gpio_read_pin(PLUG_IN_PIN) != 0;
++}
++
++uint8_t al68_get_mode(void) {
++    return (uint8_t)kb_mode;
++}
++
++uint8_t al68_get_wireless_channel(void) {
++    return (kb_mode == KB_MODE_24G) ? 4 : (last_wireless_mode & 3);
++}
++
++bool al68_is_wireless_connected(void) {
++    return wireless_connected;
++}

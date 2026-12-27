@@ -1,0 +1,83 @@
+# Drop into Home Assistant `packages/yunzii_al68.yaml` (or merge into `configuration.yaml`)
+# Gives you a native `light.yunzii_al68_backlight` entity + `script.yunzii_al68_notify`
+# using only the built-in Home Assistant API (zero MQTT or custom component required).
+
+template:
+  - light:
+      - name: "YUNZII AL68 Backlight"
+        unique_id: yunzii_al68_backlight
+        availability: "{{ is_state('binary_sensor.yunzii_al68_usb_connected', 'on') }}"
+        state: "{{ is_state('sensor.yunzii_al68_backlight_state', 'on') }}"
+        level: "{{ state_attr('sensor.yunzii_al68_backlight_state', 'brightness') | int(128) }}"
+        hs: >
+          {% set c = state_attr('sensor.yunzii_al68_backlight_state', 'hs_color') %}
+          {{ (c[0] | float(0), c[1] | float(100)) if c else (0, 100) }}
+        effect: "{{ state_attr('sensor.yunzii_al68_backlight_state', 'effect') | default('Solid Color') }}"
+        effect_list: >
+          {{ state_attr('sensor.yunzii_al68_backlight_state', 'effect_list')
+             | default(['Solid Color', 'Breathing', 'Cycle Left/Right']) }}
+        turn_on:
+          - event: yunzii_al68_set_backlight
+            event_data:
+              state: "on"
+        turn_off:
+          - event: yunzii_al68_set_backlight
+            event_data:
+              state: "off"
+        set_level:
+          - event: yunzii_al68_set_backlight
+            event_data:
+              state: "on"
+              brightness: "{{ brightness }}"
+        set_hs:
+          - event: yunzii_al68_set_backlight
+            event_data:
+              state: "on"
+              hs_color:
+                - "{{ h }}"
+                - "{{ s }}"
+        set_effect:
+          - event: yunzii_al68_set_backlight
+            event_data:
+              state: "on"
+              effect: "{{ effect }}"
+
+script:
+  yunzii_al68_notify:
+    alias: "YUNZII AL68 LED Notification"
+    description: "Flash the YUNZII AL68 indicator bar, number row, or full keyboard from HA."
+    fields:
+      mode:
+        description: "bar_blink, bar_solid, all_blink, num_row, or clear"
+        default: "bar_blink"
+      color:
+        description: "RGB list [r, g, b]"
+        default: [0, 255, 128]
+      duration:
+        description: "Duration in seconds (0 = persistent until cleared)"
+        default: 5
+      blink_ms:
+        description: "Blink half-period in milliseconds"
+        default: 250
+    sequence:
+      - event: yunzii_al68_notify
+        event_data:
+          mode: "{{ mode | default('bar_blink') }}"
+          color: "{{ color | default([0, 255, 128]) }}"
+          duration: "{{ duration | default(5) }}"
+          blink_ms: "{{ blink_ms | default(250) }}"
+
+# Example automation: trigger on any F13-F24 key directly from HA UI without editing config.yaml
+# automation:
+#   - alias: "AL68 F20 triggers doorbell test notification"
+#     trigger:
+#       - platform: event
+#         event_type: yunzii_al68_key
+#         event_data:
+#           key: "F20"
+#     action:
+#       - service: script.yunzii_al68_notify
+#         data:
+#           mode: "bar_blink"
+#           color: [255, 140, 0]
+#           duration: 6

@@ -1,0 +1,185 @@
+"""Unit tests for YUNZII AL68 Home Assistant bridge protocol and app dispatch."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from pathlib import Path
+from typing import Any
+
+from al68_ha_bridge.evdev_listener import matches_al68
+from al68_ha_bridge.main import AL68BridgeApp
+from al68_ha_bridge.protocol import (
+    HA_BL_SAVE_EE,
+    HA_BL_SET_ENABLE,
+    HA_BL_SET_HS,
+    HA_BL_SET_MODE,
+    HA_BL_SET_SPEED,
+    HA_BL_SET_VAL,
+    HA_CMD_GET_STATUS,
+    HA_CMD_NOTIFY,
+    HA_CMD_PING,
+    HA_CMD_SET_BACKLIGHT,
+    HA_HID_PREFIX,
+    RAW_EPSIZE,
+    RGB_EFFECTS,
+    KeyboardStatus,
+    decode_ping,
+    decode_status,
+    effect_name_to_id,
+    encode_get_status,
+    encode_notify,
+    encode_ping,
+    encode_set_backlight,
+    ha_hs_to_qmk,
+)
+
+
+def test_ping_codec() -> None:
+    pkt = encode_ping()
+    assert len(pkt) == RAW_EPSIZE
+    assert pkt[:2] == bytes([HA_HID_PREFIX, HA_CMD_PING])
+    assert decode_ping(bytes([HA_HID_PREFIX, HA_CMD_PING, 1]) + b"AL68" + bytes(25))
+    assert not decode_ping(bytes([0xFF, HA_CMD_PING, 1]) + b"AL68" + bytes(25))
+
+
+def test_status_decode_and_properties() -> None:
+    req = encode_get_status()
+    assert len(req) == RAW_EPSIZE and req[:2] == bytes([HA_HID_PREFIX, HA_CMD_GET_STATUS])
+
+    raw = bytearray(RAW_EPSIZE)
+    raw[0] = HA_HID_PREFIX
+    raw[1] = HA_CMD_GET_STATUS
+    raw[2] = 1      # proto version
+    raw[3] = 87     # battery 87%
+    raw[4] = 1      # usb plugged
+    raw[5] = 1      # kb_mode = BLE
+    raw[6] = 2      # BT channel 2
+    raw[7] = 1      # wireless connected
+    raw[8] = 1      # active layer 1
+    raw[9] = 0      # default layer 0
+    raw[10] = 0x03  # caps_lock + caps_word
+    raw[11] = 1     # rgb enabled
+    raw[12] = 4     # Breathing
+    raw[13] = 128   # hue ~180 deg
+    raw[14] = 255   # sat 100%
+    raw[15] = 200   # val 200
+    raw[16] = 128   # speed 128
+    raw[17] = 2     # bar_blink
+
+    st = decode_status(bytes(raw))
+    assert st.battery_pct == 87
+    assert st.usb_plugged is True
+    assert st.mode_name == "BT 2"
+    assert st.layer_name == "Fn (Win/Linux)"
+    assert st.caps_lock is True and st.caps_word is True
+    assert st.rgb_enabled is True
+    assert st.effect_name == "Breathing"
+    assert st.hs_color_ha == [180.7, 100.0]
+    assert st.notify_mode_name == "bar_blink"
+
+
+def test_backlight_encode_and_hs_conversion() -> None:
+    assert ha_hs_to_qmk(0, 100) == (0, 255)
+    assert ha_hs_to_qmk(180, 50) == (128, 128)
+    assert effect_name_to_id("Breathing") == 4
+    assert effect_name_to_id("solid color") == 1
+    assert effect_name_to_id("All Off") is None
+
+    pkt = encode_set_backlight(
+        enable=True,
+        brightness=180,
+        hs_color=[120, 100],
+        effect="Cycle Left/Right",
+        speed=140,
+        save=True,
+    )
+    assert len(pkt) == RAW_EPSIZE
+    assert pkt[0] == HA_HID_PREFIX and pkt[1] == HA_CMD_SET_BACKLIGHT
+    expected_flags = (
+        HA_BL_SET_ENABLE | HA_BL_SET_VAL | HA_BL_SET_HS | HA_BL_SET_MODE | HA_BL_SET_SPEED | HA_BL_SAVE_EE
+    )
+    assert pkt[2] == expected_flags
+    assert pkt[3] == 1
+    assert pkt[4] == 180
+    assert pkt[5] == 85
+    assert pkt[6] == 255
+    assert pkt[7] == effect_name_to_id("Cycle Left/Right")
+    assert pkt[8] == 140
+
+
+def test_notify_encode() -> None:
+    pkt = encode_notify(mode="bar_blink", color=[255, 64, 0], duration_s=5.0, blink_ms=250)
+    assert len(pkt) == RAW_EPSIZE
+    assert list(pkt[:8]) == [HA_HID_PREFIX, HA_CMD_NOTIFY, 2, 255, 64, 0, 50, 25]
+
+    clear_pkt = encode_notify(mode="clear", duration_s=0)
+    assert clear_pkt[2] == 0 and clear_pkt[6] == 0
+
+
+def test_rgb_effects_match_vial_firmware_config() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    vial_cfg = (repo_root / "keyboards" / "yunzii" / "al68" / "keymaps" / "vial" / "config.h").read_text()
+    macros = re.findall(r"^\s*#define\s+ENABLE_RGB_MATRIX_(\w+)", vial_cfg, re.M)
+    # RGB_EFFECTS = ["All Off", "Solid Color", ...enabled macros]
+    assert len(RGB_EFFECTS) == len(macros) + 2
+    for effect_name, macro in zip(RGB_EFFECTS[2:], macros):
+        norm = re.sub(r"[^A-Z0-9]+", "_", effect_name.upper()).strip("_")
+        assert norm == macro
+
+
+def test_evdev_device_matching() -> None:
+    assert matches_al68("Any Name", 0x4D4B, 0x304E, ["yunzii"])
+    assert matches_al68("YUNZII AL68 BT-1", 0x05AC, 0x024F, ["yunzii", "al68"])
+    assert matches_al68("2.4G Wireless Receiver", 0x1234, 0x5678, ["yunzii", "2.4g"])
+    assert not matches_al68("Logitech MX Master 3", 0x046D, 0xB023, ["yunzii", "al68", "2.4g"])
+
+
+def test_app_hotkey_and_backlight_dispatch() -> None:
+    cfg: dict[str, Any] = {
+        "home_assistant": {"url": "http://ha.local:8123", "token": "test-token"},
+        "key_actions": {
+            "F13": {"service": "media_player.volume_down", "entity_id": "media_player.denon"},
+            "F16": {"service": "light.toggle", "entity_id": "light.office"},
+        },
+    }
+    app = AL68BridgeApp(cfg)
+
+    calls: list[tuple[str, Any]] = []
+
+    class FakeHA:
+        async def fire_event(self, ev: str, data: dict[str, Any] | None = None) -> None:
+            calls.append(("event", (ev, data)))
+
+        async def call_service(self, domain: str, service: str, data: dict[str, Any] | None = None) -> None:
+            calls.append(("service", (domain, service, data)))
+
+        async def set_state(self, entity_id: str, state: Any, attributes: Any = None) -> None:
+            calls.append(("state", (entity_id, state, attributes)))
+
+    fake_status = KeyboardStatus(1, 92, True, 0, 1, False, 0, 0, False, False, True, 1, 85, 255, 200, 128, 0)
+
+    class FakeHid:
+        def set_backlight(self, **kwargs: Any) -> KeyboardStatus:
+            calls.append(("hid_backlight", kwargs))
+            return fake_status
+
+        def notify(self, **kwargs: Any) -> None:
+            calls.append(("hid_notify", kwargs))
+
+    app._ha = FakeHA()  # type: ignore[assignment]
+    app._hid = FakeHid()  # type: ignore[assignment]
+
+    async def scenario() -> None:
+        await app.handle_hotkey("F13")
+        await app.handle_set_backlight({"state": "on", "brightness": 200, "hs_color": [120, 100]})
+        await app.handle_notify({"mode": "bar_blink", "color": [255, 0, 0], "duration": 3})
+
+    asyncio.run(scenario())
+
+    assert ("event", ("yunzii_al68_key", {"key": "F13", "action": "press"})) in calls
+    assert ("service", ("media_player", "volume_down", {"entity_id": "media_player.denon"})) in calls
+    assert any(kind == "hid_backlight" and payload["brightness"] == 200 for kind, payload in calls)
+    assert any(kind == "hid_notify" and payload["mode"] == "bar_blink" for kind, payload in calls)
+    assert any(kind == "state" and payload[0] == "sensor.yunzii_al68_battery" and payload[1] == 92 for kind, payload in calls)
+    assert any(kind == "state" and payload[0] == "sensor.yunzii_al68_backlight_state" and payload[1] == "on" for kind, payload in calls)

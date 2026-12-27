@@ -1,0 +1,21 @@
+[project]
+name = "al68-ha-bridge"
+version = "1.0.0"
+description = "YUNZII AL68 QMK/Vial bidirectional bridge for Home Assistant (WebSocket + REST API)"
+requires-python = ">=3.10"
+dependencies = [
+    "aiohttp>=3.9,<4.0",
+    "evdev>=1.7,<2.0",
+    "PyYAML>=6.0,<7.0",
+]
+
+[project.scripts]
+al68-ha-bridge = "al68_ha_bridge.main:run"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

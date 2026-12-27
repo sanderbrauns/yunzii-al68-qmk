@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
+#include "ha_hid.h"
 
 enum layer_names {
     _BASE = 0,   // Windows / Linux base layer
@@ -60,11 +61,16 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     ),
 };
 
+void housekeeping_task_user(void) {
+    ha_hid_task();
+}
+
 bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
     if (host_keyboard_led_state().caps_lock) {
         RGB_MATRIX_INDICATOR_SET_COLOR(LED_CAPS_LOCK, 255, 255, 255);
     } else if (is_caps_word_on()) {
         RGB_MATRIX_INDICATOR_SET_COLOR(LED_CAPS_LOCK, 0, 200, 255);
     }
+    ha_hid_render_indicators(led_min, led_max);
     return false;
 }

@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "YUNZII AL68 Keyboard",
+        "description": "Register your YUNZII AL68 keyboard in Home Assistant. Run the al68-ha-bridge service on your Ubuntu desktop with a Long-Lived Access Token to stream F13-F24 triggers, battery/status sensors, and live RGB backlight control.",
+        "data": {
+          "name": "Keyboard Name"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Only a single YUNZII AL68 instance is supported."
+    }
+  },
+  "entity": {
+    "light": {
+      "backlight": {
+        "name": "Backlight"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "connection_mode": {
+        "name": "Connection Mode"
+      },
+      "active_layer": {
+        "name": "Active Layer"
+      },
+      "last_key": {
+        "name": "Last Key Pressed"
+      }
+    },
+    "binary_sensor": {
+      "bridge_connected": {
+        "name": "Desktop Bridge"
+      },
+      "usb_connected": {
+        "name": "USB Connected"
+      },
+      "caps_lock": {
+        "name": "Caps Lock"
+      },
+      "caps_word": {
+        "name": "Caps Word"
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "f13_pressed": "F13 pressed",
+      "f14_pressed": "F14 pressed",
+      "f15_pressed": "F15 pressed",
+      "f16_pressed": "F16 pressed",
+      "f17_pressed": "F17 pressed",
+      "f18_pressed": "F18 pressed",
+      "f19_pressed": "F19 pressed",
+      "f20_pressed": "F20 pressed",
+      "f21_pressed": "F21 pressed",
+      "f22_pressed": "F22 pressed",
+      "f23_pressed": "F23 pressed",
+      "f24_pressed": "F24 pressed",
+      "any_key_pressed": "Any F13-F24 key pressed"
+    }
+  }
+}

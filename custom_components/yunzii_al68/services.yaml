@@ -1,0 +1,47 @@
+notify:
+  name: LED Notification
+  description: Flash or illuminate the YUNZII AL68 indicator bar, number row, or full keyboard.
+  fields:
+    mode:
+      name: Mode
+      description: Which LEDs to animate or clear.
+      default: bar_blink
+      selector:
+        select:
+          options:
+            - label: Indicator Bar (Blink)
+              value: bar_blink
+            - label: Indicator Bar (Solid)
+              value: bar_solid
+            - label: Full Keyboard (Blink)
+              value: all_blink
+            - label: Number Row 1-0
+              value: num_row
+            - label: Clear Notification
+              value: clear
+    color:
+      name: Color
+      description: RGB color for the notification LEDs.
+      default: [0, 255, 128]
+      selector:
+        color_rgb:
+    duration:
+      name: Duration
+      description: Duration in seconds (0 = stay active until cleared).
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 25.5
+          step: 0.5
+          unit_of_measurement: s
+    blink_ms:
+      name: Blink Interval
+      description: Blink half-period in milliseconds (for blink modes).
+      default: 250
+      selector:
+        number:
+          min: 50
+          max: 2550
+          step: 50
+          unit_of_measurement: ms

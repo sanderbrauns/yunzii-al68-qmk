@@ -1,0 +1,11 @@
+{
+  "domain": "yunzii_al68",
+  "name": "YUNZII AL68 Keyboard",
+  "codeowners": ["@sanderbrauns"],
+  "config_flow": true,
+  "dependencies": ["websocket_api"],
+  "documentation": "https://github.com/sanderbrauns/yunzii-al68-qmk",
+  "iot_class": "local_push",
+  "requirements": [],
+  "version": "1.0.0"
+}

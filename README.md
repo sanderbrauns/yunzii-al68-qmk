@@ -143,25 +143,38 @@ Use any of these three methods:
 
 ---
 
-## Home Assistant Integration (Direct HA WebSocket + REST API)
+## Home Assistant Integration (HACS Custom Integration + Ubuntu Desktop Bridge)
 
-The [`ha_bridge/`](ha_bridge/) companion daemon connects the AL68 on your Ubuntu Desktop directly to Home Assistant using a Long-Lived Access Token (no MQTT broker required):
+No YAML editing or MQTT broker required! This repository is directly **HACS-installable** ([`custom_components/yunzii_al68/`](custom_components/yunzii_al68/)) and pairs with the lightweight [`ha_bridge/`](ha_bridge/) daemon on your Ubuntu Desktop over Home Assistant's built-in WebSocket API:
 
-- **Keyboard → Home Assistant (USB, 2.4 GHz, AND Bluetooth):** Map `F13`–`F24` to any key or rotary dial layer in `vial.rocks`. The daemon listens via Linux `evdev` and calls configured HA services (Denon X3800H volume/mute/Quick Select, lights, scenes) **and** fires `yunzii_al68_key` events for HA UI automations.
-- **Home Assistant → Keyboard Backlight & LED Alerts (over USB Raw HID `0xD0`, Vial-safe):**
-  - Native `light.yunzii_al68_backlight` entity (on/off, brightness, HS color wheel, 34 effects) via [`ha_bridge/homeassistant_package.yaml`](ha_bridge/homeassistant_package.yaml)
-  - `script.yunzii_al68_notify` to flash the indicator bar, number row, or full keyboard from HA automations
-- **Live Keyboard Sensors in HA (over USB Raw HID):** `sensor.yunzii_al68_battery`, `sensor.yunzii_al68_mode`, `sensor.yunzii_al68_layer`, `binary_sensor.yunzii_al68_usb_connected`.
+- **Native F13–F24 Device Automation Triggers (USB, 2.4 GHz, AND Bluetooth):**
+  - Map `F13`–`F24` to any key or rotary dial layer in [vial.rocks](https://vial.rocks).
+  - In Home Assistant **Settings → Automations → Add Trigger → Device → YUNZII AL68**, pick **`F13 pressed`** through **`F24 pressed`** (or **`Any F13-F24 key pressed`**) directly from the dropdown to control lights, scenes, or your Denon AVR!
+- **Native Backlight Light Entity (`light.yunzii_al68_backlight`, over USB Raw HID `0xD0`, Vial-safe):**
+  - On/Off, Brightness slider, HS Color wheel, and all 34 RGB Matrix effects directly in Home Assistant dashboards.
+- **Native LED Notification Action (`yunzii_al68.notify`):**
+  - Flash the indicator bar, number row, or full keyboard in any RGB color from HA automations (with full UI selectors).
+- **Live Device Sensors:**
+  - `sensor.yunzii_al68_battery` (`%`), `sensor.yunzii_al68_connection_mode`, `sensor.yunzii_al68_active_layer`, `sensor.yunzii_al68_last_key_pressed`
+  - `binary_sensor.yunzii_al68_desktop_bridge`, `binary_sensor.yunzii_al68_usb_connected`, `binary_sensor.yunzii_al68_caps_lock`, `binary_sensor.yunzii_al68_caps_word`
 
-### Install on Ubuntu Desktop
-```bash
-# 1. Reflash build/yunzii_al68_vial.bin (includes the 0xD0 Home Assistant Raw HID handler)
-dfu-util -a 2 -d 1EAF:0003 -D build/yunzii_al68_vial.bin
-
-# 2. Install the Ubuntu background bridge service
-./ha_bridge/install.sh
-```
-Then edit `~/.config/al68-ha-bridge/config.yaml` with your HA URL & Long-Lived Access Token, enable `systemctl --user enable --now al68-ha-bridge.service`, and drop [`ha_bridge/homeassistant_package.yaml`](ha_bridge/homeassistant_package.yaml) into Home Assistant.
+### Setup Steps
+1. **Flash Vial firmware** (`build/yunzii_al68_vial.bin`, includes `0xD0` Home Assistant Raw HID):
+   ```bash
+   dfu-util -a 2 -d 1EAF:0003 -D build/yunzii_al68_vial.bin
+   ```
+2. **Install the Home Assistant Custom Integration:**
+   - Copy `custom_components/yunzii_al68` into `<HA config>/custom_components/` (or add this GitHub repo as a custom Integration repository in **HACS**) and restart Home Assistant.
+   - Go to **Settings → Devices & Services → Add Integration → YUNZII AL68 Keyboard**.
+3. **Install & start the Ubuntu Desktop bridge:**
+   ```bash
+   ./ha_bridge/install.sh
+   ```
+   Edit `~/.config/al68-ha-bridge/config.yaml` with your Home Assistant URL and a Long-Lived Access Token, then run:
+   ```bash
+   systemctl --user enable --now al68-ha-bridge.service
+   ```
+4. **Build automations in HA UI:** Map `F13`–`F24` on your keys or rotary dial in [vial.rocks](https://vial.rocks), then choose **Device → YUNZII AL68 → F13 pressed .. F24 pressed** as triggers in Home Assistant!
 
 ---
 

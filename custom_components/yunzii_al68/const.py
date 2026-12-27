@@ -1,0 +1,84 @@
+"""Constants for the YUNZII AL68 Home Assistant integration."""
+
+from __future__ import annotations
+
+DOMAIN = "yunzii_al68"
+DEFAULT_NAME = "YUNZII AL68"
+
+CONF_NAME = "name"
+
+# Events fired on HA bus (HA -> Ubuntu Desktop bridge over WebSocket)
+EVENT_SET_BACKLIGHT = "yunzii_al68_set_backlight"
+EVENT_NOTIFY = "yunzii_al68_notify"
+
+# Event fired on HA bus when a hotkey is pressed (drives Device Triggers)
+EVENT_KEYPRESS = "yunzii_al68_key"
+
+# WebSocket API commands registered by this integration (Ubuntu Desktop bridge -> HA)
+WS_CMD_TELEMETRY = "yunzii_al68/telemetry"
+WS_CMD_KEYPRESS = "yunzii_al68/keypress"
+WS_CMD_BRIDGE_STATUS = "yunzii_al68/bridge_status"
+
+# Services
+SERVICE_NOTIFY = "notify"
+
+# Triggerable hotkeys exposed in HA's Device Automation UI
+TRIGGER_KEYS: tuple[str, ...] = (
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+)
+
+NOTIFY_MODES: tuple[str, ...] = (
+    "bar_blink",
+    "bar_solid",
+    "all_blink",
+    "num_row",
+    "clear",
+)
+
+# Exact 1:1 effect list matching Vial firmware config.h (indices 1..33)
+RGB_EFFECT_LIST: list[str] = [
+    "Solid Color",
+    "Gradient Up/Down",
+    "Gradient Left/Right",
+    "Breathing",
+    "Band Sat",
+    "Band Val",
+    "Band Pinwheel Sat",
+    "Band Pinwheel Val",
+    "Band Spiral Sat",
+    "Band Spiral Val",
+    "Cycle All",
+    "Cycle Left/Right",
+    "Cycle Up/Down",
+    "Rainbow Moving Chevron",
+    "Cycle Out/In",
+    "Cycle Out/In Dual",
+    "Cycle Pinwheel",
+    "Cycle Spiral",
+    "Dual Beacon",
+    "Rainbow Beacon",
+    "Rainbow Pinwheels",
+    "Raindrops",
+    "Jellybean Raindrops",
+    "Hue Breathing",
+    "Hue Pendulum",
+    "Hue Wave",
+    "Solid Reactive Simple",
+    "Solid Reactive",
+    "Solid Reactive Wide",
+    "Solid Reactive Cross",
+    "Solid Reactive Nexus",
+    "Splash",
+    "Solid Splash",
+]

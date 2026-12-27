@@ -148,14 +148,17 @@ def test_app_hotkey_and_backlight_dispatch() -> None:
     calls: list[tuple[str, Any]] = []
 
     class FakeHA:
+        ws_connected = True
+
+        async def send_ws_command(self, msg_type: str, **payload: Any) -> bool:
+            calls.append(("ws", (msg_type, payload)))
+            return True
+
         async def fire_event(self, ev: str, data: dict[str, Any] | None = None) -> None:
             calls.append(("event", (ev, data)))
 
         async def call_service(self, domain: str, service: str, data: dict[str, Any] | None = None) -> None:
             calls.append(("service", (domain, service, data)))
-
-        async def set_state(self, entity_id: str, state: Any, attributes: Any = None) -> None:
-            calls.append(("state", (entity_id, state, attributes)))
 
     fake_status = KeyboardStatus(1, 92, True, 0, 1, False, 0, 0, False, False, True, 1, 85, 255, 200, 128, 0)
 
@@ -177,9 +180,14 @@ def test_app_hotkey_and_backlight_dispatch() -> None:
 
     asyncio.run(scenario())
 
-    assert ("event", ("yunzii_al68_key", {"key": "F13", "action": "press"})) in calls
+    assert ("ws", ("yunzii_al68/keypress", {"key": "F13", "action": "press"})) in calls
     assert ("service", ("media_player", "volume_down", {"entity_id": "media_player.denon"})) in calls
     assert any(kind == "hid_backlight" and payload["brightness"] == 200 for kind, payload in calls)
     assert any(kind == "hid_notify" and payload["mode"] == "bar_blink" for kind, payload in calls)
-    assert any(kind == "state" and payload[0] == "sensor.yunzii_al68_battery" and payload[1] == 92 for kind, payload in calls)
-    assert any(kind == "state" and payload[0] == "sensor.yunzii_al68_backlight_state" and payload[1] == "on" for kind, payload in calls)
+    assert any(
+        kind == "ws"
+        and payload[0] == "yunzii_al68/telemetry"
+        and payload[1]["data"]["battery_pct"] == 92
+        and payload[1]["data"]["rgb_on"] is True
+        for kind, payload in calls
+    )

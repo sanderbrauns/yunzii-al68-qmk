@@ -60,7 +60,7 @@ def test_status_decode_and_properties() -> None:
     raw[9] = 0      # default layer 0
     raw[10] = 0x03  # caps_lock + caps_word
     raw[11] = 1     # rgb enabled
-    raw[12] = 4     # Breathing
+    raw[12] = 5     # Breathing
     raw[13] = 128   # hue ~180 deg
     raw[14] = 255   # sat 100%
     raw[15] = 200   # val 200
@@ -82,7 +82,7 @@ def test_status_decode_and_properties() -> None:
 def test_backlight_encode_and_hs_conversion() -> None:
     assert ha_hs_to_qmk(0, 100) == (0, 255)
     assert ha_hs_to_qmk(180, 50) == (128, 128)
-    assert effect_name_to_id("Breathing") == 4
+    assert effect_name_to_id("Breathing") == 5
     assert effect_name_to_id("solid color") == 1
     assert effect_name_to_id("All Off") is None
 

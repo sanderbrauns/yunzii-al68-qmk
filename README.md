@@ -24,7 +24,7 @@ Built on top of [`fholmer/qmk_firmware` (`yunzii` branch)](https://github.com/fh
 - **Typing & Indicator Extras:**
   - **Caps Word** enabled (`Both Shifts` or `Fn + Caps Lock`)
   - **Caps Lock** lights the Caps Lock key white; **Caps Word** lights it cyan
-  - **34 RGB Matrix modes** including reactive keypress effects (`RGB_MATRIX_KEYPRESSES`)
+  - **50 RGB Matrix effects** (full QMK suite including reactive, Typing Heatmap, Digital Rain, Starlight, Flower Blooming, Riverflow)
   - **Linux/Ubuntu Standby Resume:** Includes `USB_SUSPEND_WAKEUP_DELAY 200` alongside the `BKP->DR10` DFU fix and deep-sleep wake clock fix
 
 ---
@@ -124,7 +124,7 @@ Use any of these three methods:
    - `↺` (`0,0`): **Rotate Counterclockwise**
    - `↻` (`0,1`): **Rotate Clockwise**
 5. Wireless & battery keycodes appear under **User** (`USB`, `BT 1`, `BT 2`, `BT 3`, `2.4G`, `BATT`).
-6. **Lighting** uses **VialRGB** (auto-discovers all 34 compiled RGB Matrix effects).
+6. **Lighting** uses **VialRGB** (auto-discovers all 50 compiled RGB Matrix effects).
 7. If Vial asks to **Unlock** (for editing macros, `QK_BOOT`, or security settings), hold **`Esc` + `Enter`** together until the unlock bar completes.
 
 ---
@@ -151,7 +151,7 @@ No YAML editing or MQTT broker required! This repository is directly **HACS-inst
   - Map `F13`–`F24` to any key or rotary dial layer in [vial.rocks](https://vial.rocks).
   - In Home Assistant **Settings → Automations → Add Trigger → Device → YUNZII AL68**, pick **`F13 pressed`** through **`F24 pressed`** (or **`Any F13-F24 key pressed`**) directly from the dropdown to control lights, scenes, or your Denon AVR!
 - **Native Backlight Light Entity (`light.yunzii_al68_backlight`, over USB Raw HID `0xD0`, Vial-safe):**
-  - On/Off, Brightness slider, HS Color wheel, and all 34 RGB Matrix effects directly in Home Assistant dashboards.
+  - On/Off, Brightness slider, HS Color wheel, and all 50 RGB Matrix effects directly in Home Assistant dashboards.
 - **Native LED Notification Action (`yunzii_al68.notify`):**
   - Flash the indicator bar, number row, or full keyboard in any RGB color from HA automations (with full UI selectors).
 - **Live Device Sensors:**

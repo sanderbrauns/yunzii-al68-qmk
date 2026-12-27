@@ -12,8 +12,51 @@
 +uint8_t al68_get_wireless_channel(void);
 +bool    al68_is_wireless_connected(void);
 --- /srv/GIT/qmk_firmware/keyboards/yunzii/al68/al68.c	2026-12-27 17:44:20.978479489 +0100
-+++ /srv/GIT/vial-qmk/keyboards/yunzii/al68/al68.c	2026-12-27 19:39:27.858156738 +0100
-@@ -834,3 +834,27 @@
++++ /srv/GIT/vial-qmk/keyboards/yunzii/al68/al68.c	2026-12-27 23:21:11.982767340 +0100
+@@ -42,9 +42,9 @@
+         {165,0}, {180,0}, {203,0}
+     },
+     {
+-        // LED Flags (4 = LED_FLAG_KEYLIGHT; 0 on the indicator bar at 3-4
+-        // so RGB effects leave it alone)
+-        4, 4, 4, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
++        // LED Flags (4 = LED_FLAG_KEYLIGHT; include indicator bar at 3-4 so normal
++        // RGB effects illuminate it whenever wireless status / HA notify aren't active)
++        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+         4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+         4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+         4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+@@ -764,8 +764,7 @@
+     static uint32_t conn_show_timer = 0;
+ 
+     if (kb_mode != KB_MODE_BLE && kb_mode != KB_MODE_24G) {
+-        rgb_matrix_set_color(IND_LED_UPPER, 0, 0, 0);
+-        rgb_matrix_set_color(IND_LED_LOWER, 0, 0, 0);
++        // In USB mode, let normal RGB Matrix effects illuminate the indicator bar
+         prev_conn = wireless_connected;
+         return;
+     }
+@@ -787,14 +786,18 @@
+         ind_pairing = false;
+         if (!prev_conn) conn_show_timer = timer_read32();
+         show = timer_elapsed32(conn_show_timer) < IND_CONNECTED_SHOW_MS;
++        prev_conn = wireless_connected;
++        if (!show) {
++            return;  // Connected banner finished — let RGB effects drive the bar
++        }
+     } else {
+         if (ind_pairing && timer_elapsed32(ind_pairing_timer) > PAIRING_TIMEOUT_MS) {
+             ind_pairing = false;
+         }
+         uint32_t period = ind_pairing ? IND_BLINK_FAST_MS : IND_BLINK_SLOW_MS;
+         show = (timer_read32() / period) & 1;
++        prev_conn = wireless_connected;
+     }
+-    prev_conn = wireless_connected;
+ 
+     if (!show) r = g = b = 0;
+     rgb_matrix_set_color(IND_LED_UPPER, r, g, b);
+@@ -834,3 +837,27 @@
  
      return rgb_matrix_indicators_advanced_user(led_min, led_max);
  }

@@ -66,6 +66,8 @@ jobs:
     steps:
       - name: Checkout userspace
         uses: actions/checkout@v4
+        with:
+          path: userspace
 
       - name: Checkout fholmer/qmk_firmware (yunzii branch)
         uses: actions/checkout@v4
@@ -83,41 +85,50 @@ jobs:
           path: vial-qmk
           submodules: recursive
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Verify VIA JSON sync
         env:
           QMK_HOME: ${{ github.workspace }}/qmk_firmware
-        run: python3 scripts/verify_via_json.py
+        run: python3 userspace/scripts/verify_via_json.py
 
       - name: Port AL68 board files into vial-qmk and apply HA/RGB patch
         run: |
           cp -r qmk_firmware/keyboards/yunzii vial-qmk/keyboards/yunzii
-          patch -d vial-qmk -p1 < patches/al68_ha_accessors.patch
+          patch -d vial-qmk -p1 < userspace/patches/al68_ha_accessors.patch
 
       - name: Install ARM toolchain & QMK CLI
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+          sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
           python3 -m pip install --upgrade pip qmk
-          python3 -m pip install -r qmk_firmware/requirements.txt
+          python3 -m pip install -r qmk_firmware/requirements.txt -r vial-qmk/requirements.txt
+          which qmk && qmk --version
+          arm-none-eabi-gcc --version | head -n 1
 
       - name: Compile yunzii/al68:vial
         env:
-          QMK_USERSPACE: ${{ github.workspace }}
+          QMK_HOME: ${{ github.workspace }}/vial-qmk
+          QMK_USERSPACE: ${{ github.workspace }}/userspace
         run: |
           cd vial-qmk
           qmk compile -kb yunzii/al68 -km vial
           mkdir -p ${{ github.workspace }}/dist
-          cp -f ${{ github.workspace }}/yunzii_al68_vial.bin ${{ github.workspace }}/dist/ 2>/dev/null || cp -f yunzii_al68_vial.bin ${{ github.workspace }}/dist/
+          cp -f ${{ github.workspace }}/userspace/yunzii_al68_vial.bin ${{ github.workspace }}/dist/ 2>/dev/null || cp -f yunzii_al68_vial.bin ${{ github.workspace }}/dist/
 
       - name: Compile yunzii/al68:via
         env:
-          QMK_USERSPACE: ${{ github.workspace }}
+          QMK_HOME: ${{ github.workspace }}/qmk_firmware
+          QMK_USERSPACE: ${{ github.workspace }}/userspace
         run: |
           cd qmk_firmware
           qmk compile -kb yunzii/al68 -km via
           mkdir -p ${{ github.workspace }}/dist
-          cp -f ${{ github.workspace }}/yunzii_al68_via.bin ${{ github.workspace }}/dist/ 2>/dev/null || cp -f yunzii_al68_via.bin ${{ github.workspace }}/dist/
-          cp -f ${{ github.workspace }}/via/yunzii_al68_via.json ${{ github.workspace }}/dist/
+          cp -f ${{ github.workspace }}/userspace/yunzii_al68_via.bin ${{ github.workspace }}/dist/ 2>/dev/null || cp -f yunzii_al68_via.bin ${{ github.workspace }}/dist/
+          cp -f ${{ github.workspace }}/userspace/via/yunzii_al68_via.json ${{ github.workspace }}/dist/
 
       - name: Upload firmware & VIA JSON artifacts
         uses: actions/upload-artifact@v4

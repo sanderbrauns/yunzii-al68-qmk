@@ -1,14 +1,68 @@
-name: Build YUNZII AL68 QMK + VIA Firmware
+name: CI — Build YUNZII AL68 (Vial + VIA) & Run Tests
 
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  test:
+    name: Python Tests & Schema Validation
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pytest aiohttp PyYAML
+
+      - name: Syntax, JSON & YAML validation
+        run: |
+          python3 -m compileall -q custom_components ha_bridge tests scripts
+          python3 -c "
+          import json, pathlib, yaml
+          for p in (
+              'hacs.json',
+              'qmk.json',
+              'custom_components/yunzii_al68/manifest.json',
+              'custom_components/yunzii_al68/strings.json',
+              'custom_components/yunzii_al68/translations/en.json',
+              'via/yunzii_al68_via.json',
+              'keyboards/yunzii/al68/keymaps/vial/vial.json',
+          ):
+              json.loads(pathlib.Path(p).read_text(encoding='utf-8'))
+          for p in (
+              'custom_components/yunzii_al68/services.yaml',
+              'ha_bridge/config.example.yaml',
+          ):
+              yaml.safe_load(pathlib.Path(p).read_text(encoding='utf-8'))
+          print('All JSON/YAML valid')
+          "
+
+      - name: Run Home Assistant integration tests
+        run: pytest -v tests/test_ha_integration.py
+
+      - name: Run Ubuntu Desktop bridge tests
+        working-directory: ha_bridge
+        run: pytest -v
+
+  build:
+    name: Build Vial & VIA Firmware
+    runs-on: ubuntu-latest
+    needs: test
     steps:
       - name: Checkout userspace
         uses: actions/checkout@v4
@@ -21,10 +75,23 @@ jobs:
           path: qmk_firmware
           submodules: recursive
 
+      - name: Checkout vial-kb/vial-qmk (vial branch)
+        uses: actions/checkout@v4
+        with:
+          repository: vial-kb/vial-qmk
+          ref: vial
+          path: vial-qmk
+          submodules: recursive
+
       - name: Verify VIA JSON sync
         env:
           QMK_HOME: ${{ github.workspace }}/qmk_firmware
         run: python3 scripts/verify_via_json.py
+
+      - name: Port AL68 board files into vial-qmk and apply HA/RGB patch
+        run: |
+          cp -r qmk_firmware/keyboards/yunzii vial-qmk/keyboards/yunzii
+          patch -d vial-qmk -p1 < patches/al68_ha_accessors.patch
 
       - name: Install ARM toolchain & QMK CLI
         run: |
@@ -32,6 +99,15 @@ jobs:
           sudo apt-get install -y -qq gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
           python3 -m pip install --upgrade pip qmk
           python3 -m pip install -r qmk_firmware/requirements.txt
+
+      - name: Compile yunzii/al68:vial
+        env:
+          QMK_USERSPACE: ${{ github.workspace }}
+        run: |
+          cd vial-qmk
+          qmk compile -kb yunzii/al68 -km vial
+          mkdir -p ${{ github.workspace }}/dist
+          cp -f ${{ github.workspace }}/yunzii_al68_vial.bin ${{ github.workspace }}/dist/ 2>/dev/null || cp -f yunzii_al68_vial.bin ${{ github.workspace }}/dist/
 
       - name: Compile yunzii/al68:via
         env:
@@ -43,8 +119,18 @@ jobs:
           cp -f ${{ github.workspace }}/yunzii_al68_via.bin ${{ github.workspace }}/dist/ 2>/dev/null || cp -f yunzii_al68_via.bin ${{ github.workspace }}/dist/
           cp -f ${{ github.workspace }}/via/yunzii_al68_via.json ${{ github.workspace }}/dist/
 
-      - name: Upload firmware & VIA JSON artifact
+      - name: Upload firmware & VIA JSON artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: yunzii-al68-qmk-via
+          name: yunzii-al68-firmware
           path: dist/
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/yunzii_al68_vial.bin
+            dist/yunzii_al68_via.bin
+            dist/yunzii_al68_via.json

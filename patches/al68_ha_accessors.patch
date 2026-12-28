@@ -1,5 +1,5 @@
---- /srv/GIT/qmk_firmware/keyboards/yunzii/al68/al68.h	2026-12-27 17:44:20.978479489 +0100
-+++ /srv/GIT/vial-qmk/keyboards/yunzii/al68/al68.h	2026-12-27 19:39:27.850156695 +0100
+--- a/keyboards/yunzii/al68/al68.h
++++ b/keyboards/yunzii/al68/al68.h
 @@ -39,3 +39,10 @@
      KC_24G,
      KC_BAT
@@ -11,8 +11,8 @@
 +uint8_t al68_get_mode(void);
 +uint8_t al68_get_wireless_channel(void);
 +bool    al68_is_wireless_connected(void);
---- /srv/GIT/qmk_firmware/keyboards/yunzii/al68/al68.c	2026-12-27 17:44:20.978479489 +0100
-+++ /srv/GIT/vial-qmk/keyboards/yunzii/al68/al68.c	2026-12-27 23:21:11.982767340 +0100
+--- a/keyboards/yunzii/al68/al68.c
++++ b/keyboards/yunzii/al68/al68.c
 @@ -42,9 +42,9 @@
          {165,0}, {180,0}, {203,0}
      },

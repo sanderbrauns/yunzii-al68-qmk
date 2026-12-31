@@ -13,10 +13,12 @@ from .protocol import (
     KeyboardStatus,
     decode_ping,
     decode_status,
+    encode_clear_leds,
     encode_get_status,
     encode_notify,
     encode_ping,
     encode_set_backlight,
+    encode_set_leds,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -164,3 +166,40 @@ class AL68HidClient:
         blink_ms: int = 250,
     ) -> None:
         self._exchange(encode_notify(mode=mode, color=color, duration_s=duration_s, blink_ms=blink_ms))
+
+    def set_leds(
+        self,
+        *,
+        leds: int | str | list[int | str] | tuple[int | str, ...] = "all",
+        animation: str | int = "solid",
+        color: tuple[int, int, int] | list[int] = (0, 255, 128),
+        speed_ms: int = 500,
+        duration_s: float = 0.0,
+        clear_others: bool = False,
+    ) -> int:
+        packets = encode_set_leds(
+            leds=leds,
+            animation=animation,
+            color=color,
+            speed_ms=speed_ms,
+            duration_s=duration_s,
+            clear_others=clear_others,
+        )
+        active = 0
+        for pkt in packets:
+            reply = self._exchange(pkt)
+            if len(reply) >= 4:
+                active = reply[3]
+        return active
+
+    def clear_leds(
+        self,
+        leds: int | str | list[int | str] | tuple[int | str, ...] | None = None,
+    ) -> int:
+        packets = encode_clear_leds(leds)
+        active = 0
+        for pkt in packets:
+            reply = self._exchange(pkt)
+            if len(reply) >= 4:
+                active = reply[3]
+        return active

@@ -16,22 +16,29 @@ from al68_ha_bridge.protocol import (
     HA_BL_SET_MODE,
     HA_BL_SET_SPEED,
     HA_BL_SET_VAL,
+    HA_CMD_CLEAR_LEDS,
     HA_CMD_GET_STATUS,
     HA_CMD_NOTIFY,
     HA_CMD_PING,
     HA_CMD_SET_BACKLIGHT,
+    HA_CMD_SET_LEDS,
     HA_HID_PREFIX,
+    HA_LEDS_ALL,
+    HA_LEDS_CLEAR_OTHERS,
     RAW_EPSIZE,
     RGB_EFFECTS,
     KeyboardStatus,
     decode_ping,
     decode_status,
     effect_name_to_id,
+    encode_clear_leds,
     encode_get_status,
     encode_notify,
     encode_ping,
     encode_set_backlight,
+    encode_set_leds,
     ha_hs_to_qmk,
+    resolve_leds,
 )
 
 
@@ -117,6 +124,42 @@ def test_notify_encode() -> None:
     assert clear_pkt[2] == 0 and clear_pkt[6] == 0
 
 
+def test_per_led_resolve_and_encode() -> None:
+    assert resolve_leds("esc, bar, 0") == (False, [54, 3, 4, 64])
+    assert resolve_leds(["wasd", 9]) == (False, [51, 26, 27, 28, 9])
+    assert resolve_leds("55..58") == (False, [55, 56, 57, 58])
+    assert resolve_leds("all") == (True, [])
+
+    # Single-packet all-LEDs breathe
+    all_pkts = encode_set_leds(
+        leds="all", animation="breathe", color=[0, 128, 255], speed_ms=1200, duration_s=10.5
+    )
+    assert len(all_pkts) == 1
+    p = all_pkts[0]
+    assert len(p) == RAW_EPSIZE
+    assert p[0] == HA_HID_PREFIX and p[1] == HA_CMD_SET_LEDS
+    assert p[2] == 3  # breathe
+    assert list(p[3:6]) == [0, 128, 255]
+    assert (p[6] | (p[7] << 8)) == 1200
+    assert (p[8] | (p[9] << 8)) == 105
+    assert p[10] == HA_LEDS_ALL and p[11] == 0
+
+    # Multi-packet chunking (>20 LEDs) with clear_others only on first chunk
+    many_pkts = encode_set_leds(
+        leds="keys", animation="fade_out", color=[255, 0, 0], speed_ms=800, clear_others=True
+    )
+    assert len(many_pkts) == 4  # 66 keys -> 20 + 20 + 20 + 6
+    assert many_pkts[0][10] == HA_LEDS_CLEAR_OTHERS and many_pkts[0][11] == 20
+    assert many_pkts[1][10] == 0 and many_pkts[1][11] == 20
+    assert many_pkts[3][10] == 0 and many_pkts[3][11] == 6
+
+    # Clear all vs clear specific
+    clr_all = encode_clear_leds()
+    assert len(clr_all) == 1 and list(clr_all[0][:3]) == [HA_HID_PREFIX, HA_CMD_CLEAR_LEDS, 0]
+    clr_two = encode_clear_leds(["esc", "enter"])
+    assert len(clr_two) == 1 and list(clr_two[0][:5]) == [HA_HID_PREFIX, HA_CMD_CLEAR_LEDS, 2, 54, 37]
+
+
 def test_rgb_effects_match_vial_firmware_config() -> None:
     repo_root = Path(__file__).resolve().parents[2]
     vial_dir = repo_root / "keyboards" / "yunzii" / "al68" / "keymaps" / "vial"
@@ -174,6 +217,14 @@ def test_app_hotkey_and_backlight_dispatch() -> None:
         def notify(self, **kwargs: Any) -> None:
             calls.append(("hid_notify", kwargs))
 
+        def set_leds(self, **kwargs: Any) -> int:
+            calls.append(("hid_set_leds", kwargs))
+            return 2
+
+        def clear_leds(self, leds: Any = None) -> int:
+            calls.append(("hid_clear_leds", leds))
+            return 0
+
     app._ha = FakeHA()  # type: ignore[assignment]
     app._hid = FakeHid()  # type: ignore[assignment]
 
@@ -181,6 +232,10 @@ def test_app_hotkey_and_backlight_dispatch() -> None:
         await app.handle_hotkey("F13")
         await app.handle_set_backlight({"state": "on", "brightness": 200, "hs_color": [120, 100]})
         await app.handle_notify({"mode": "bar_blink", "color": [255, 0, 0], "duration": 3})
+        await app.handle_set_leds(
+            {"leds": ["esc", "bar"], "animation": "blink", "color": [255, 0, 0], "speed_ms": 200, "duration": 5}
+        )
+        await app.handle_clear_leds({"leds": ["esc"]})
 
     asyncio.run(scenario())
 
@@ -188,6 +243,11 @@ def test_app_hotkey_and_backlight_dispatch() -> None:
     assert ("service", ("media_player", "volume_down", {"entity_id": "media_player.denon"})) in calls
     assert any(kind == "hid_backlight" and payload["brightness"] == 200 for kind, payload in calls)
     assert any(kind == "hid_notify" and payload["mode"] == "bar_blink" for kind, payload in calls)
+    assert any(
+        kind == "hid_set_leds" and payload["leds"] == ["esc", "bar"] and payload["animation"] == "blink"
+        for kind, payload in calls
+    )
+    assert ("hid_clear_leds", ["esc"]) in calls
     assert any(
         kind == "ws"
         and payload[0] == "yunzii_al68/telemetry"

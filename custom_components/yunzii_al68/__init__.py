@@ -17,10 +17,15 @@ from .const import (
     CONF_NAME,
     DEFAULT_NAME,
     DOMAIN,
+    EVENT_CLEAR_LEDS,
     EVENT_KEYPRESS,
     EVENT_NOTIFY,
+    EVENT_SET_LEDS,
+    LED_ANIMATIONS,
     NOTIFY_MODES,
+    SERVICE_CLEAR_LEDS,
     SERVICE_NOTIFY,
+    SERVICE_SET_LEDS,
     WS_CMD_BRIDGE_STATUS,
     WS_CMD_KEYPRESS,
     WS_CMD_TELEMETRY,
@@ -51,6 +56,42 @@ SERVICE_NOTIFY_SCHEMA = vol.Schema(
         vol.Optional("blink_ms", default=250): vol.All(
             vol.Coerce(int), vol.Range(min=50, max=2550)
         ),
+    }
+)
+
+
+def _normalize_leds_field(value: Any) -> list[int | str]:
+    """Accept a single key/index, comma-separated string, or list of keys/indices."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return [item if isinstance(item, int) else str(item).strip() for item in value]
+    if isinstance(value, int):
+        return [value]
+    return [part.strip() for part in str(value).split(",") if part.strip()]
+
+
+SERVICE_SET_LEDS_SCHEMA = vol.Schema(
+    {
+        vol.Required("leds"): _normalize_leds_field,
+        vol.Optional("animation", default="solid"): vol.In(LED_ANIMATIONS),
+        vol.Optional("color", default=[0, 255, 128]): vol.All(
+            [vol.All(vol.Coerce(int), vol.Range(min=0, max=255))],
+            vol.Length(min=3, max=3),
+        ),
+        vol.Optional("speed_ms", default=500): vol.All(
+            vol.Coerce(int), vol.Range(min=10, max=60000)
+        ),
+        vol.Optional("duration", default=0.0): vol.All(
+            vol.Coerce(float), vol.Range(min=0.0, max=6553.5)
+        ),
+        vol.Optional("clear_others", default=False): bool,
+    }
+)
+
+SERVICE_CLEAR_LEDS_SCHEMA = vol.Schema(
+    {
+        vol.Optional("leds"): _normalize_leds_field,
     }
 )
 
@@ -162,26 +203,60 @@ def _register_ws_commands(hass: HomeAssistant) -> None:
 
 
 def _register_services(hass: HomeAssistant) -> None:
-    if hass.services.has_service(DOMAIN, SERVICE_NOTIFY):
-        return
+    if not hass.services.has_service(DOMAIN, SERVICE_NOTIFY):
+        async def handle_notify(call: ServiceCall) -> None:
+            hass.bus.async_fire(
+                EVENT_NOTIFY,
+                {
+                    "mode": call.data["mode"],
+                    "color": list(call.data["color"]),
+                    "duration": float(call.data["duration"]),
+                    "blink_ms": int(call.data["blink_ms"]),
+                },
+            )
 
-    async def handle_notify(call: ServiceCall) -> None:
-        hass.bus.async_fire(
-            EVENT_NOTIFY,
-            {
-                "mode": call.data["mode"],
-                "color": list(call.data["color"]),
-                "duration": float(call.data["duration"]),
-                "blink_ms": int(call.data["blink_ms"]),
-            },
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_NOTIFY,
+            handle_notify,
+            schema=SERVICE_NOTIFY_SCHEMA,
         )
 
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_NOTIFY,
-        handle_notify,
-        schema=SERVICE_NOTIFY_SCHEMA,
-    )
+    if not hass.services.has_service(DOMAIN, SERVICE_SET_LEDS):
+        async def handle_set_leds(call: ServiceCall) -> None:
+            hass.bus.async_fire(
+                EVENT_SET_LEDS,
+                {
+                    "leds": _normalize_leds_field(call.data["leds"]),
+                    "animation": call.data.get("animation", "solid"),
+                    "color": list(call.data.get("color", [0, 255, 128])),
+                    "speed_ms": int(call.data.get("speed_ms", 500)),
+                    "duration": float(call.data.get("duration", 0.0)),
+                    "clear_others": bool(call.data.get("clear_others", False)),
+                },
+            )
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_LEDS,
+            handle_set_leds,
+            schema=SERVICE_SET_LEDS_SCHEMA,
+        )
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CLEAR_LEDS):
+        async def handle_clear_leds(call: ServiceCall) -> None:
+            leds = call.data.get("leds")
+            payload: dict[str, Any] = {}
+            if leds is not None:
+                payload["leds"] = _normalize_leds_field(leds)
+            hass.bus.async_fire(EVENT_CLEAR_LEDS, payload)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_CLEAR_LEDS,
+            handle_clear_leds,
+            schema=SERVICE_CLEAR_LEDS_SCHEMA,
+        )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: YunziiAL68ConfigEntry) -> bool:
@@ -201,6 +276,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YunziiAL68ConfigEntry) 
     """Unload a YUNZII AL68 config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and not hass.config_entries.async_entries(DOMAIN):
-        if hass.services.has_service(DOMAIN, SERVICE_NOTIFY):
-            hass.services.async_remove(DOMAIN, SERVICE_NOTIFY)
+        for service_name in (SERVICE_NOTIFY, SERVICE_SET_LEDS, SERVICE_CLEAR_LEDS):
+            if hass.services.has_service(DOMAIN, service_name):
+                hass.services.async_remove(DOMAIN, service_name)
     return unloaded

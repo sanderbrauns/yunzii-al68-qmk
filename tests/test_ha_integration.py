@@ -400,6 +400,8 @@ def test_manifest_hacs_services_and_translations_parity() -> None:
     assert "websocket_api" in manifest["dependencies"]
     assert strings == en
     assert "notify" in services
+    assert "set_leds" in services
+    assert "clear_leds" in services
 
     from custom_components.yunzii_al68.const import TRIGGER_KEYS
 
@@ -439,6 +441,8 @@ def test_config_flow_and_full_lifecycle() -> None:
         assert await async_setup_entry(hass, entry) is True
         assert len(hass.ws_commands) == 3
         assert hass.services.has_service("yunzii_al68", "notify")
+        assert hass.services.has_service("yunzii_al68", "set_leds")
+        assert hass.services.has_service("yunzii_al68", "clear_leds")
 
         lights: list[Any] = []
         sensors: list[Any] = []
@@ -528,6 +532,39 @@ def test_config_flow_and_full_lifecycle() -> None:
             {"mode": "bar_blink", "color": [255, 0, 0], "duration": 4.0, "blink_ms": 200},
         )
 
+        # 7b. set_leds & clear_leds services fire HA bus events
+        set_leds_fn = hass._services[("yunzii_al68", "set_leds")]
+        clear_leds_fn = hass._services[("yunzii_al68", "clear_leds")]
+
+        class _SetLedsCall:
+            data = {
+                "leds": "esc, bar",
+                "animation": "breathe",
+                "color": [0, 128, 255],
+                "speed_ms": 1000,
+                "duration": 10.0,
+                "clear_others": True,
+            }
+
+        await set_leds_fn(_SetLedsCall())
+        assert hass.events[-1] == (
+            "yunzii_al68_set_leds",
+            {
+                "leds": ["esc", "bar"],
+                "animation": "breathe",
+                "color": [0, 128, 255],
+                "speed_ms": 1000,
+                "duration": 10.0,
+                "clear_others": True,
+            },
+        )
+
+        class _ClearLedsCall:
+            data = {"leds": "esc"}
+
+        await clear_leds_fn(_ClearLedsCall())
+        assert hass.events[-1] == ("yunzii_al68_clear_leds", {"leds": ["esc"]})
+
         # 8. Bridge disconnect marks USB & light unavailable
         await ws_handle_bridge_status(hass, conn, {"id": 3, "connected": False})
         assert lights[0].available is False
@@ -537,5 +574,7 @@ def test_config_flow_and_full_lifecycle() -> None:
         hass._entries.clear()
         assert await async_unload_entry(hass, entry) is True
         assert not hass.services.has_service("yunzii_al68", "notify")
+        assert not hass.services.has_service("yunzii_al68", "set_leds")
+        assert not hass.services.has_service("yunzii_al68", "clear_leds")
 
     asyncio.run(run_all())

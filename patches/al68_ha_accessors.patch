@@ -26,7 +26,288 @@
          4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
          4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
          4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
-@@ -764,8 +764,7 @@
+@@ -78,8 +78,10 @@
+ // Connection timeout
+ static uint32_t connect_timer = 0;
+ 
+-// LED idle tracking
++// LED idle tracking (battery-only) & USB plug/suspend state
+ static bool     leds_off_for_idle = false;
++static bool     prev_usb_plugged = false;
++static bool     usb_unsuspend_pending = false;
+ 
+ // Connection state transition tracking
+ static bool     prev_wireless_connected = false;
+@@ -243,11 +245,11 @@
+     }
+ 
+     // Turn off LEDs before sleep — flush black data to WS2812 chain.
+-    // One frame plus reset pulse takes ~2.3 ms for 68 LEDs; wait until the
+-    // chain has latched black at least once, then park the stream.
++    // Use suspend state rather than rgb_matrix_disable_noeeprom() so
++    // rgb_matrix_config.enable is preserved (Vial never reports "Disable").
+     rgb_matrix_set_color_all(0, 0, 0);
+     rgb_matrix_driver.flush();
+-    rgb_matrix_disable_noeeprom();
++    rgb_matrix_set_suspend_state(true);
+     wait_ms(5);
+     ws2812_park();
+ 
+@@ -330,10 +332,18 @@
+     gpio_set_pin_input(TWO_MODE_PIN);
+     gpio_set_pin_input(PLUG_IN_PIN);
+     gpio_set_pin_output(RENUM_PIN);
+-    gpio_write_pin_high(RENUM_PIN);
+ 
+-    // Re-init USB
+-    init_usb_driver(&USB_DRIVER);
++    // Only bring up USB if a cable is attached; on battery keep RENUM low so
++    // waking into wireless mode does not bounce through USB suspend.
++    bool plugged = gpio_read_pin(PLUG_IN_PIN);
++    if (plugged) {
++        gpio_write_pin_high(RENUM_PIN);
++        init_usb_driver(&USB_DRIVER);
++    } else {
++        gpio_write_pin_low(RENUM_PIN);
++    }
++    prev_usb_plugged = plugged;
++    usb_unsuspend_pending = false;
+ 
+     // Re-init matrix
+     matrix_init();
+@@ -359,8 +369,8 @@
+         WIRELESS_START(4);
+     }
+ 
+-    // Re-enable LEDs after sleep
+-    rgb_matrix_enable_noeeprom();
++    // Restore LEDs after sleep (preserves user's rgb_matrix_config.enable)
++    rgb_matrix_set_suspend_state(false);
+ 
+     // Reset all timers
+     idle_timer = timer_read32();
+@@ -440,6 +450,7 @@
+     keepalive_timer = timer_read32();
+     connect_timer = timer_read32();
+     battery_timer = timer_read32();
++    prev_usb_plugged = gpio_read_pin(PLUG_IN_PIN);
+ 
+     keyboard_post_init_user();
+ }
+@@ -451,6 +462,46 @@
+ void housekeeping_task_kb(void) {
+     get_mode();
+ 
++    // If suspend_power_down_kb() exited USB suspend because the cable was
++    // unplugged, suspend_power_down_quantum() still set suspend_state = true
++    // afterward. Clear it now that we are running on battery.
++    if (usb_unsuspend_pending) {
++        usb_unsuspend_pending = false;
++        if (!leds_off_for_idle) {
++            rgb_matrix_set_suspend_state(false);
++        }
++        idle_timer = timer_read32();
++        connect_timer = timer_read32();
++    }
++
++    // Track USB plug/unplug across all 3 switch positions
++    bool usb_plugged = gpio_read_pin(PLUG_IN_PIN);
++    if (usb_plugged && !prev_usb_plugged) {
++        // Cable just attached: enable USB so Vial, HA Raw HID, and PC
++        // standby/suspend detection work even when switch is in BT / 2.4G.
++        gpio_write_pin_high(RENUM_PIN);
++        if (USB_DRIVER.state == USB_STOP) {
++            init_usb_driver(&USB_DRIVER);
++        }
++        if (leds_off_for_idle) {
++            leds_off_for_idle = false;
++            rgb_matrix_set_suspend_state(false);
++        }
++        idle_timer = timer_read32();
++        connect_timer = timer_read32();
++    } else if (!usb_plugged && prev_usb_plugged) {
++        // Cable just removed: drop USB proactively in wireless mode so we
++        // don't briefly flicker through USB suspend, and start battery timers
++        // cleanly from unplug.
++        if (kb_mode == KB_MODE_BLE || kb_mode == KB_MODE_24G) {
++            gpio_write_pin_low(RENUM_PIN);
++            usb_disconnect();
++        }
++        idle_timer = timer_read32();
++        connect_timer = timer_read32();
++    }
++    prev_usb_plugged = usb_plugged;
++
+     // Persist the BLE channel a few seconds after switching. Previously this
+     // was only flushed on deep sleep, so a power-cycle before the keyboard
+     // ever slept lost the switch and boot always came back on channel 1.
+@@ -495,7 +546,10 @@
+         idle_timer = timer_read32();
+         keepalive_timer = timer_read32();
+         keepalive_count = 0;
+-        leds_off_for_idle = false;
++        if (leds_off_for_idle) {
++            leds_off_for_idle = false;
++            rgb_matrix_set_suspend_state(false);
++        }
+         suspend_24g = false;
+     }
+ 
+@@ -546,11 +600,16 @@
+         }
+     }
+ 
+-    // ── LED idle timeout: turn off after 3 min ──
+-    if (!leds_off_for_idle &&
+-        timer_elapsed32(idle_timer) > WIRELESS_LED_TIMEOUT_MS) {
+-        leds_off_for_idle = true;
+-        rgb_matrix_disable_noeeprom();
++    // ── LED idle timeout: turn off after 3 min ONLY when USB is unplugged ──
++    if (!usb_plugged) {
++        if (!leds_off_for_idle &&
++            timer_elapsed32(idle_timer) > WIRELESS_LED_TIMEOUT_MS) {
++            leds_off_for_idle = true;
++            rgb_matrix_set_suspend_state(true);
++        }
++    } else if (leds_off_for_idle) {
++        leds_off_for_idle = false;
++        rgb_matrix_set_suspend_state(false);
+     }
+ 
+     // ── Periodic debug heartbeat ──
+@@ -560,41 +619,47 @@
+                 kb_mode, wireless_connected, battery_level_smooth,
+                 battery_value, timer_elapsed32(idle_timer) / 1000,
+                 keepalive_count, sleep_first_flag,
+-                (unsigned)gpio_read_pin(PLUG_IN_PIN));
++                (unsigned)usb_plugged);
+     }
+ 
+-    // ── Sleep conditions ──
++    // ── Sleep conditions (battery only — never auto-sleep while USB plugged) ──
++    // When USB is plugged in, PC standby / suspend / power-off (with 5VSB) is
++    // handled by QMK USB suspend (RGB_MATRIX_SLEEP).
+     bool should_sleep = false;
+ 
+-    // Connection timeout: not connected for 20s → sleep. A pairing request
+-    // gets longer, since the host still has to be found and clicked through;
+-    // sleeping stops the module and aborts the pairing.
+-    bool     pairing = ind_pairing && timer_elapsed32(ind_pairing_timer) < PAIRING_TIMEOUT_MS;
+-    uint32_t connect_timeout = pairing ? PAIRING_TIMEOUT_MS : CONNECT_TIMEOUT_MS;
+-    if (!wireless_connected &&
+-        timer_elapsed32(connect_timer) > connect_timeout) {
+-        uprintf("SLEEP: connect timeout\n");
+-        should_sleep = true;
+-    }
+-
+-    // Connected idle sleep: idle on battery → sleep (after LEDs already off)
+-    if (wireless_connected && !gpio_read_pin(PLUG_IN_PIN) &&
+-        timer_elapsed32(idle_timer) > CONNECTED_IDLE_SLEEP_MS) {
+-        uprintf("SLEEP: idle %lus\n", timer_elapsed32(idle_timer) / 1000);
+-        should_sleep = true;
+-    }
+-
+-    // Battery empty → sleep
+-    if (!gpio_read_pin(PLUG_IN_PIN) && battery_level_smooth == 0 && battery_initialized) {
+-        uprintf("SLEEP: battery empty\n");
+-        should_sleep = true;
+-    }
+-
+-    // 2.4G host suspended → sleep
+-    if (suspend_24g) {
++    if (!usb_plugged) {
++        // Connection timeout: not connected for 20s → sleep. A pairing request
++        // gets longer, since the host still has to be found and clicked through;
++        // sleeping stops the module and aborts the pairing.
++        bool     pairing = ind_pairing && timer_elapsed32(ind_pairing_timer) < PAIRING_TIMEOUT_MS;
++        uint32_t connect_timeout = pairing ? PAIRING_TIMEOUT_MS : CONNECT_TIMEOUT_MS;
++        if (!wireless_connected &&
++            timer_elapsed32(connect_timer) > connect_timeout) {
++            uprintf("SLEEP: connect timeout\n");
++            should_sleep = true;
++        }
++
++        // Connected idle sleep: idle on battery → sleep (after LEDs already off)
++        if (wireless_connected &&
++            timer_elapsed32(idle_timer) > CONNECTED_IDLE_SLEEP_MS) {
++            uprintf("SLEEP: idle %lus\n", timer_elapsed32(idle_timer) / 1000);
++            should_sleep = true;
++        }
++
++        // Battery empty → sleep
++        if (battery_level_smooth == 0 && battery_initialized) {
++            uprintf("SLEEP: battery empty\n");
++            should_sleep = true;
++        }
++
++        // 2.4G host suspended → sleep
++        if (suspend_24g) {
++            suspend_24g = false;
++            uprintf("SLEEP: 2.4G suspend\n");
++            should_sleep = true;
++        }
++    } else if (suspend_24g) {
+         suspend_24g = false;
+-        uprintf("SLEEP: 2.4G suspend\n");
+-        should_sleep = true;
+     }
+ 
+     if (should_sleep) {
+@@ -606,22 +671,32 @@
+ // USB suspend handling
+ // ─────────────────────────────────────────────────────────────────────────────
+ 
+-// Called from QMK's USB suspend loop. If the physical switch is in wireless
+-// position, break out of suspend so housekeeping can handle the mode change.
++// Called from QMK's USB suspend loop.
++// - When USB is NOT plugged in (battery mode), break out of USB suspend so
++//   wireless typing continues without hanging in the suspend loop.
++// - When USB IS plugged in (in any switch position), stay in USB suspend so
++//   RGB_MATRIX_SLEEP turns the LEDs off whenever the PC enters standby /
++//   suspend / power-off (with 5VSB), and wakes them right back up with the PC.
+ void suspend_power_down_kb(void) {
+-    // Read physical pins directly — kb_mode may be stale during USB suspend.
+-    // Under the KC_USB override the switch still reads wireless, but the cable
+-    // is the active link, so suspend must behave exactly as in USB mode;
+-    // tearing USB down here would silently end the override on host sleep.
+-    bool wireless_switch = (!gpio_read_pin(BLE_PIN) || !gpio_read_pin(TWO_MODE_PIN)) && !usb_override;
+-    if (wireless_switch) {
++    if (!gpio_read_pin(PLUG_IN_PIN)) {
+         gpio_write_pin_low(RENUM_PIN);
+         usb_disconnect();  // USB_DRIVER.state → USB_STOP, exits suspend loop
++        usb_unsuspend_pending = true;
+         return;
+     }
+     suspend_power_down_user();
+ }
+ 
++void suspend_wakeup_init_kb(void) {
++    idle_timer = timer_read32();
++    keepalive_timer = timer_read32();
++    connect_timer = timer_read32();
++    keepalive_count = 0;
++    sleep_first_flag = 1;
++    leds_off_for_idle = false;
++    suspend_wakeup_init_user();
++}
++
+ // ─────────────────────────────────────────────────────────────────────────────
+ // Keypress handling
+ // ─────────────────────────────────────────────────────────────────────────────
+@@ -634,10 +709,10 @@
+         connect_timer = timer_read32();
+         keepalive_count = 0;
+ 
+-        // Wake LEDs if they were turned off for idle
++        // Wake LEDs if they were turned off for battery idle
+         if (leds_off_for_idle) {
+             leds_off_for_idle = false;
+-            rgb_matrix_enable_noeeprom();
++            rgb_matrix_set_suspend_state(false);
+         }
+ 
+         // Send keepalive bytes if not connected (helps module detect activity)
+@@ -764,8 +839,7 @@
      static uint32_t conn_show_timer = 0;
  
      if (kb_mode != KB_MODE_BLE && kb_mode != KB_MODE_24G) {
@@ -36,7 +317,7 @@
          prev_conn = wireless_connected;
          return;
      }
-@@ -787,14 +786,18 @@
+@@ -787,14 +861,18 @@
          ind_pairing = false;
          if (!prev_conn) conn_show_timer = timer_read32();
          show = timer_elapsed32(conn_show_timer) < IND_CONNECTED_SHOW_MS;
@@ -56,7 +337,19 @@
  
      if (!show) r = g = b = 0;
      rgb_matrix_set_color(IND_LED_UPPER, r, g, b);
-@@ -834,3 +837,27 @@
+@@ -825,8 +903,9 @@
+         return false;  // Skip user indicators during battery display
+     }
+ 
+-    // Blank LEDs when wireless but not connected (saves battery, visual feedback)
+-    if (!wireless_connected && (kb_mode == KB_MODE_BLE || kb_mode == KB_MODE_24G)) {
++    // Blank key LEDs when wireless on battery and not connected (saves battery)
++    if (!gpio_read_pin(PLUG_IN_PIN) && !wireless_connected &&
++        (kb_mode == KB_MODE_BLE || kb_mode == KB_MODE_24G)) {
+         rgb_matrix_set_color_all(0, 0, 0);
+     }
+ 
+@@ -834,3 +913,27 @@
  
      return rgb_matrix_indicators_advanced_user(led_min, led_max);
  }

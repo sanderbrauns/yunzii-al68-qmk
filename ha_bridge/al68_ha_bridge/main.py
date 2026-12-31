@@ -58,6 +58,8 @@ class AL68BridgeApp:
 
         self._ha.on_event("yunzii_al68_set_backlight", self.handle_set_backlight)
         self._ha.on_event("yunzii_al68_notify", self.handle_notify)
+        self._ha.on_event("yunzii_al68_set_leds", self.handle_set_leds)
+        self._ha.on_event("yunzii_al68_clear_leds", self.handle_clear_leds)
         self._ha.on_connect(self.handle_ha_connected)
 
     async def handle_ha_connected(self) -> None:
@@ -141,6 +143,39 @@ class AL68BridgeApp:
                 )
             except AL68HidError as exc:
                 LOGGER.warning("Cannot send AL68 LED notification (USB HID unavailable): %s", exc)
+
+    async def handle_set_leds(self, data: dict[str, Any]) -> None:
+        LOGGER.info("HA set_leds request: %s", data)
+        leds = data.get("leds", "all")
+        animation = data.get("animation", "solid")
+        color = data.get("color", [0, 255, 128])
+        speed_ms = int(data.get("speed_ms", 500))
+        duration = float(data.get("duration", 0.0))
+        clear_others = bool(data.get("clear_others", False))
+
+        async with self._hid_lock:
+            try:
+                await asyncio.to_thread(
+                    self._hid.set_leds,
+                    leds=leds,
+                    animation=animation,
+                    color=color,
+                    speed_ms=speed_ms,
+                    duration_s=duration,
+                    clear_others=clear_others,
+                )
+            except (AL68HidError, ValueError) as exc:
+                LOGGER.warning("Cannot set AL68 per-LED state: %s", exc)
+
+    async def handle_clear_leds(self, data: dict[str, Any]) -> None:
+        LOGGER.info("HA clear_leds request: %s", data)
+        leds = data.get("leds")
+
+        async with self._hid_lock:
+            try:
+                await asyncio.to_thread(self._hid.clear_leds, leds)
+            except (AL68HidError, ValueError) as exc:
+                LOGGER.warning("Cannot clear AL68 per-LED state: %s", exc)
 
     async def _publish_status(self, status: KeyboardStatus, *, force: bool = False) -> None:
         if not force and self._usb_online is True and status == self._last_status:

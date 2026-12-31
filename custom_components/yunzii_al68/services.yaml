@@ -45,3 +45,91 @@ notify:
           max: 2550
           step: 50
           unit_of_measurement: ms
+
+set_leds:
+  name: Set Per-LED Color & Animation
+  description: >-
+    Control any individual key, group, or LED index (0-67) with independent
+    color, blink, breathe, fade, pulse, or rainbow animations layered on top of
+    the active RGB effect.
+  fields:
+    leds:
+      name: LEDs / Keys
+      description: >-
+        Key names (esc, 1-0, a-z, enter, del, pgup, pgdn, up/down/left/right,
+        space, caps, tab, fn, bar, bar_upper, bar_lower), groups (all, keys,
+        num_row, row_0..row_4, arrows, nav, wasd, modifiers), ranges (55..64),
+        or numeric indices (0-67). Comma-separated or YAML list.
+      required: true
+      example: "esc, bar"
+      default: "esc"
+      selector:
+        text:
+    animation:
+      name: Animation
+      description: Per-LED animation mode.
+      default: solid
+      selector:
+        select:
+          options:
+            - label: Solid Color
+              value: solid
+            - label: Blink (On/Off)
+              value: blink
+            - label: Breathe (Smooth Sine Pulse)
+              value: breathe
+            - label: Fade In (Then Hold Solid)
+              value: fade_in
+            - label: Fade Out (Then Auto-Clear)
+              value: fade_out
+            - label: Single Smooth Pulse (Fade In + Out)
+              value: pulse_once
+            - label: Rainbow Cycle
+              value: rainbow
+            - label: Clear Override (Restore Normal RGB)
+              value: clear
+    color:
+      name: Color
+      description: Target RGB color (for rainbow, max channel sets brightness).
+      default: [0, 255, 128]
+      selector:
+        color_rgb:
+    speed_ms:
+      name: Animation Speed / Fade Time
+      description: >-
+        Blink half-period, breathe half-cycle, fade-in/out duration, or rainbow
+        cycle time in milliseconds.
+      default: 500
+      selector:
+        number:
+          min: 10
+          max: 60000
+          step: 50
+          unit_of_measurement: ms
+    duration:
+      name: Duration
+      description: Auto-clear timeout in seconds (0 = stay active until cleared).
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          step: 0.5
+          unit_of_measurement: s
+    clear_others:
+      name: Clear Other Overrides First
+      description: Clear all other active per-LED overrides before applying these LEDs.
+      default: false
+      selector:
+        boolean:
+
+clear_leds:
+  name: Clear Per-LED Overrides
+  description: Clear specific or all per-LED Home Assistant overrides so the normal RGB effect resumes.
+  fields:
+    leds:
+      name: LEDs / Keys (Optional)
+      description: Specific key names, groups, or indices to clear. Leave empty to clear all 68 LEDs.
+      example: "esc, del"
+      selector:
+        text:

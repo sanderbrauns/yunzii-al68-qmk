@@ -10,6 +10,8 @@ CONF_NAME = "name"
 # Events fired on HA bus (HA -> Ubuntu Desktop bridge over WebSocket)
 EVENT_SET_BACKLIGHT = "yunzii_al68_set_backlight"
 EVENT_NOTIFY = "yunzii_al68_notify"
+EVENT_SET_LEDS = "yunzii_al68_set_leds"
+EVENT_CLEAR_LEDS = "yunzii_al68_clear_leds"
 
 # Event fired on HA bus when a hotkey is pressed (drives Device Triggers)
 EVENT_KEYPRESS = "yunzii_al68_key"
@@ -21,6 +23,19 @@ WS_CMD_BRIDGE_STATUS = "yunzii_al68/bridge_status"
 
 # Services
 SERVICE_NOTIFY = "notify"
+SERVICE_SET_LEDS = "set_leds"
+SERVICE_CLEAR_LEDS = "clear_leds"
+
+LED_ANIMATIONS: tuple[str, ...] = (
+    "solid",
+    "blink",
+    "breathe",
+    "fade_in",
+    "fade_out",
+    "pulse_once",
+    "rainbow",
+    "clear",
+)
 
 # Triggerable hotkeys exposed in HA's Device Automation UI
 TRIGGER_KEYS: tuple[str, ...] = (

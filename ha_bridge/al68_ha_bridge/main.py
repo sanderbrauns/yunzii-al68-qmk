@@ -12,6 +12,14 @@ from typing import Any
 
 import yaml
 
+from .clock import (
+    CENTER_COLON_LEDS,
+    build_scroll_canvas,
+    format_time_str,
+    render_pair_digits,
+    render_static_frame,
+    sample_canvas_frame,
+)
 from .evdev_listener import DEFAULT_WATCH_KEYS, EvdevHotkeyMonitor
 from .ha_client import HomeAssistantClient
 from .hid_client import AL68HidClient, AL68HidError
@@ -55,11 +63,13 @@ class AL68BridgeApp:
         )
         self._last_status: KeyboardStatus | None = None
         self._usb_online: bool | None = None
+        self._clock_task: asyncio.Task[None] | None = None
 
         self._ha.on_event("yunzii_al68_set_backlight", self.handle_set_backlight)
         self._ha.on_event("yunzii_al68_notify", self.handle_notify)
         self._ha.on_event("yunzii_al68_set_leds", self.handle_set_leds)
         self._ha.on_event("yunzii_al68_clear_leds", self.handle_clear_leds)
+        self._ha.on_event("yunzii_al68_show_time", self.handle_show_time)
         self._ha.on_connect(self.handle_ha_connected)
 
     async def handle_ha_connected(self) -> None:
@@ -167,15 +177,141 @@ class AL68BridgeApp:
             except (AL68HidError, ValueError) as exc:
                 LOGGER.warning("Cannot set AL68 per-LED state: %s", exc)
 
+    async def _cancel_clock_task(self) -> None:
+        task = self._clock_task
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        self._clock_task = None
+
     async def handle_clear_leds(self, data: dict[str, Any]) -> None:
         LOGGER.info("HA clear_leds request: %s", data)
         leds = data.get("leds")
+        if leds is None or leds == [] or leds == "":
+            await self._cancel_clock_task()
 
         async with self._hid_lock:
             try:
                 await asyncio.to_thread(self._hid.clear_leds, leds)
             except (AL68HidError, ValueError) as exc:
                 LOGGER.warning("Cannot clear AL68 per-LED state: %s", exc)
+
+    async def handle_show_time(self, data: dict[str, Any]) -> None:
+        LOGGER.info("HA show_time request: %s", data)
+        await self._cancel_clock_task()
+        self._clock_task = asyncio.create_task(self._run_show_time(data), name="show_time")
+
+    async def _hid_show_frame(
+        self,
+        *,
+        bg_color: list[int],
+        layers: list[tuple[list[int], str, list[int], int]],
+    ) -> None:
+        """Apply background + per-layer LED groups atomically under the HID lock."""
+        async with self._hid_lock:
+            await asyncio.to_thread(
+                self._hid.set_leds,
+                leds="all",
+                animation="solid",
+                color=bg_color,
+                clear_others=True,
+            )
+            for leds, anim, col, spd in layers:
+                if leds:
+                    await asyncio.to_thread(
+                        self._hid.set_leds,
+                        leds=leds,
+                        animation=anim,
+                        color=col,
+                        speed_ms=spd,
+                    )
+
+    async def _run_show_time(self, data: dict[str, Any]) -> None:
+        style = str(data.get("style", "pair")).strip().lower()
+        duration = max(1.0, min(300.0, float(data.get("duration", 10.0))))
+        hour_color = list(data.get("color", [0, 220, 255]))
+        minute_color = list(data.get("minute_color", [255, 160, 0]))
+        bg_color = list(data.get("background_color", [0, 0, 0]))
+        time_override = data.get("time") or None
+        format_12h = bool(data.get("format_12h", False))
+        speed_ms = int(data.get("speed_ms", 0))
+
+        loop = asyncio.get_running_loop()
+        end_time = loop.time() + duration
+
+        try:
+            if style == "static":
+                blink_ms = speed_ms if speed_ms >= 50 else 500
+                last_time = ""
+                while loop.time() < end_time:
+                    t_str = format_time_str(time_override, format_12h=format_12h)
+                    if t_str != last_time:
+                        last_time = t_str
+                        h_leds, c_leds, m_leds = render_static_frame(t_str)
+                        await self._hid_show_frame(
+                            bg_color=bg_color,
+                            layers=[
+                                (h_leds, "solid", hour_color, 500),
+                                (m_leds, "solid", minute_color, 500),
+                                (c_leds, "blink", hour_color, blink_ms),
+                            ],
+                        )
+                    await asyncio.sleep(min(1.0, max(0.05, end_time - loop.time())))
+
+            elif style == "scroll":
+                step_s = max(0.08, (speed_ms if speed_ms >= 80 else 180) / 1000.0)
+                offset = 0
+                colon_color = [
+                    (hour_color[i] + minute_color[i]) // 2 for i in range(3)
+                ]
+                while loop.time() < end_time:
+                    t_str = format_time_str(time_override, format_12h=format_12h)
+                    canvas, width = build_scroll_canvas(t_str)
+                    h_leds, c_leds, m_leds = sample_canvas_frame(canvas, offset)
+                    await self._hid_show_frame(
+                        bg_color=bg_color,
+                        layers=[
+                            (h_leds, "solid", hour_color, 500),
+                            (c_leds, "solid", colon_color, 500),
+                            (m_leds, "solid", minute_color, 500),
+                        ],
+                    )
+                    offset = (offset + 1) % width
+                    await asyncio.sleep(min(step_s, max(0.02, end_time - loop.time())))
+
+            else:  # "pair": big HH then MM in the two full 5-row zones
+                half_s = max(0.5, (speed_ms if speed_ms >= 500 else 2000) / 1000.0)
+                show_hours = True
+                while loop.time() < end_time:
+                    t_str = format_time_str(time_override, format_12h=format_12h)
+                    hh, mm = t_str.split(":", 1)
+                    digits = hh if show_hours else mm
+                    col = hour_color if show_hours else minute_color
+                    leds = render_pair_digits(digits)
+                    # Indicator bar shows cyan/hour vs amber/minute & center colon blinks on hours
+                    bar_led = [3] if show_hours else [4]
+                    layers: list[tuple[list[int], str, list[int], int]] = [
+                        (leds, "fade_in", col, 220),
+                        (bar_led, "solid", col, 500),
+                    ]
+                    if show_hours:
+                        layers.append((CENTER_COLON_LEDS, "blink", col, 450))
+                    await self._hid_show_frame(bg_color=bg_color, layers=layers)
+                    show_hours = not show_hours
+                    await asyncio.sleep(min(half_s, max(0.05, end_time - loop.time())))
+        except asyncio.CancelledError:
+            raise
+        except (AL68HidError, ValueError) as exc:
+            LOGGER.warning("AL68 show_time stopped: %s", exc)
+        finally:
+            async with self._hid_lock:
+                try:
+                    await asyncio.to_thread(self._hid.clear_leds)
+                except AL68HidError:
+                    pass
 
     async def _publish_status(self, status: KeyboardStatus, *, force: bool = False) -> None:
         if not force and self._usb_online is True and status == self._last_status:
@@ -252,6 +388,7 @@ class AL68BridgeApp:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
         finally:
+            await self._cancel_clock_task()
             await self._ha.close()
 
 

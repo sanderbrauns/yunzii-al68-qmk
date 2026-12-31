@@ -7,6 +7,13 @@ import re
 from pathlib import Path
 from typing import Any
 
+from al68_ha_bridge.clock import (
+    build_scroll_canvas,
+    format_time_str,
+    render_pair_digits,
+    render_static_frame,
+    sample_canvas_frame,
+)
 from al68_ha_bridge.evdev_listener import matches_al68
 from al68_ha_bridge.main import AL68BridgeApp
 from al68_ha_bridge.protocol import (
@@ -158,6 +165,29 @@ def test_per_led_resolve_and_encode() -> None:
     assert len(clr_all) == 1 and list(clr_all[0][:3]) == [HA_HID_PREFIX, HA_CMD_CLEAR_LEDS, 0]
     clr_two = encode_clear_leds(["esc", "enter"])
     assert len(clr_two) == 1 and list(clr_two[0][:5]) == [HA_HID_PREFIX, HA_CMD_CLEAR_LEDS, 2, 54, 37]
+
+
+def test_seven_segment_clock_renderer() -> None:
+    assert format_time_str("20:18") == "20:18"
+    assert format_time_str("20:18", format_12h=True) == "08:18"
+    assert format_time_str("00:05", format_12h=True) == "12:05"
+
+    # "88" lights 13 pixels per 3x5 digit -> 26 LEDs total across left & right zones
+    leds_88 = render_pair_digits("88")
+    assert len(leds_88) == 26
+    assert len(set(leds_88)) == 26
+    assert all(0 <= i < 68 for i in leds_88)
+
+    # Scroll canvas & sampling
+    canvas, width = build_scroll_canvas("20:18")
+    assert len(canvas) == 5 and width > 20
+    h, c, m = sample_canvas_frame(canvas, 15)
+    assert len(h) > 0 and len(c) == 2 and len(m) > 0
+
+    # Static 4-digit frame
+    sh, sc, sm = render_static_frame("20:18")
+    assert len(sh) > 0 and len(sc) == 2 and len(sm) > 0
+    assert set(sh).isdisjoint(sm)
 
 
 def test_rgb_effects_match_vial_firmware_config() -> None:

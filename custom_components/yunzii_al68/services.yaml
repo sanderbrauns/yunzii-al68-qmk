@@ -133,3 +133,76 @@ clear_leds:
       example: "esc, del"
       selector:
         text:
+
+show_time:
+  name: Show 7-Segment Clock
+  description: >-
+    Display the current time (or a custom HH:MM string) as a 7-segment display
+    on the YUNZII AL68 for a specified duration, then automatically restore the
+    normal RGB effect.
+  fields:
+    duration:
+      name: Duration
+      description: How long to show the clock before restoring normal RGB.
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 300
+          step: 1
+          unit_of_measurement: s
+    style:
+      name: Display Style
+      description: How the 7-segment digits are laid out on the 65% keyboard.
+      default: pair
+      selector:
+        select:
+          options:
+            - label: Hours then Minutes (2 Big Crisp 3x5 Digits)
+              value: pair
+            - label: Scrolling HH:MM Marquee
+              value: scroll
+            - label: Static 4 Digits (HH:MM Side-by-Side)
+              value: static
+    color:
+      name: Hours Color
+      description: RGB color for the hour digits.
+      default: [0, 220, 255]
+      selector:
+        color_rgb:
+    minute_color:
+      name: Minutes Color
+      description: RGB color for the minute digits.
+      default: [255, 160, 0]
+      selector:
+        color_rgb:
+    background_color:
+      name: Background Color
+      description: Color for non-segment keys (black [0,0,0] gives best contrast).
+      default: [0, 0, 0]
+      selector:
+        color_rgb:
+    speed_ms:
+      name: Speed (Optional)
+      description: >-
+        Step speed in milliseconds (0 = auto: 2000ms per HH/MM swap in pair,
+        180ms/col in scroll, 500ms colon blink in static).
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 10000
+          step: 50
+          unit_of_measurement: ms
+    time:
+      name: Custom Time (Optional)
+      description: Optional HH:MM string (leave empty to use current local time).
+      example: "20:18"
+      selector:
+        text:
+    format_12h:
+      name: 12-Hour Clock
+      description: Display 12-hour format instead of 24-hour.
+      default: false
+      selector:
+        boolean:

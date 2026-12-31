@@ -402,6 +402,7 @@ def test_manifest_hacs_services_and_translations_parity() -> None:
     assert "notify" in services
     assert "set_leds" in services
     assert "clear_leds" in services
+    assert "show_time" in services
 
     from custom_components.yunzii_al68.const import TRIGGER_KEYS
 
@@ -443,6 +444,7 @@ def test_config_flow_and_full_lifecycle() -> None:
         assert hass.services.has_service("yunzii_al68", "notify")
         assert hass.services.has_service("yunzii_al68", "set_leds")
         assert hass.services.has_service("yunzii_al68", "clear_leds")
+        assert hass.services.has_service("yunzii_al68", "show_time")
 
         lights: list[Any] = []
         sensors: list[Any] = []
@@ -565,6 +567,18 @@ def test_config_flow_and_full_lifecycle() -> None:
         await clear_leds_fn(_ClearLedsCall())
         assert hass.events[-1] == ("yunzii_al68_clear_leds", {"leds": ["esc"]})
 
+        # 7c. show_time service fires yunzii_al68_show_time event
+        show_time_fn = hass._services[("yunzii_al68", "show_time")]
+
+        class _ShowTimeCall:
+            data = {"duration": 8.0, "style": "scroll", "time": "20:18"}
+
+        await show_time_fn(_ShowTimeCall())
+        assert hass.events[-1][0] == "yunzii_al68_show_time"
+        assert hass.events[-1][1]["duration"] == 8.0
+        assert hass.events[-1][1]["style"] == "scroll"
+        assert hass.events[-1][1]["time"] == "20:18"
+
         # 8. Bridge disconnect marks USB & light unavailable
         await ws_handle_bridge_status(hass, conn, {"id": 3, "connected": False})
         assert lights[0].available is False
@@ -576,5 +590,6 @@ def test_config_flow_and_full_lifecycle() -> None:
         assert not hass.services.has_service("yunzii_al68", "notify")
         assert not hass.services.has_service("yunzii_al68", "set_leds")
         assert not hass.services.has_service("yunzii_al68", "clear_leds")
+        assert not hass.services.has_service("yunzii_al68", "show_time")
 
     asyncio.run(run_all())

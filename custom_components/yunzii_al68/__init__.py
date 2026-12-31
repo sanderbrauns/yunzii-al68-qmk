@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
 
 from .const import (
+    CLOCK_STYLES,
     CONF_NAME,
     DEFAULT_NAME,
     DOMAIN,
@@ -21,11 +22,13 @@ from .const import (
     EVENT_KEYPRESS,
     EVENT_NOTIFY,
     EVENT_SET_LEDS,
+    EVENT_SHOW_TIME,
     LED_ANIMATIONS,
     NOTIFY_MODES,
     SERVICE_CLEAR_LEDS,
     SERVICE_NOTIFY,
     SERVICE_SET_LEDS,
+    SERVICE_SHOW_TIME,
     WS_CMD_BRIDGE_STATUS,
     WS_CMD_KEYPRESS,
     WS_CMD_TELEMETRY,
@@ -92,6 +95,28 @@ SERVICE_SET_LEDS_SCHEMA = vol.Schema(
 SERVICE_CLEAR_LEDS_SCHEMA = vol.Schema(
     {
         vol.Optional("leds"): _normalize_leds_field,
+    }
+)
+
+_RGB_COLOR = vol.All(
+    [vol.All(vol.Coerce(int), vol.Range(min=0, max=255))],
+    vol.Length(min=3, max=3),
+)
+
+SERVICE_SHOW_TIME_SCHEMA = vol.Schema(
+    {
+        vol.Optional("duration", default=10.0): vol.All(
+            vol.Coerce(float), vol.Range(min=1.0, max=300.0)
+        ),
+        vol.Optional("style", default="pair"): vol.In(CLOCK_STYLES),
+        vol.Optional("color", default=[0, 220, 255]): _RGB_COLOR,
+        vol.Optional("minute_color", default=[255, 160, 0]): _RGB_COLOR,
+        vol.Optional("background_color", default=[0, 0, 0]): _RGB_COLOR,
+        vol.Optional("speed_ms", default=0): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=10000)
+        ),
+        vol.Optional("time"): str,
+        vol.Optional("format_12h", default=False): bool,
     }
 )
 
@@ -258,6 +283,28 @@ def _register_services(hass: HomeAssistant) -> None:
             schema=SERVICE_CLEAR_LEDS_SCHEMA,
         )
 
+    if not hass.services.has_service(DOMAIN, SERVICE_SHOW_TIME):
+        async def handle_show_time(call: ServiceCall) -> None:
+            payload: dict[str, Any] = {
+                "duration": float(call.data.get("duration", 10.0)),
+                "style": call.data.get("style", "pair"),
+                "color": list(call.data.get("color", [0, 220, 255])),
+                "minute_color": list(call.data.get("minute_color", [255, 160, 0])),
+                "background_color": list(call.data.get("background_color", [0, 0, 0])),
+                "speed_ms": int(call.data.get("speed_ms", 0)),
+                "format_12h": bool(call.data.get("format_12h", False)),
+            }
+            if call.data.get("time"):
+                payload["time"] = str(call.data["time"]).strip()
+            hass.bus.async_fire(EVENT_SHOW_TIME, payload)
+
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SHOW_TIME,
+            handle_show_time,
+            schema=SERVICE_SHOW_TIME_SCHEMA,
+        )
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: YunziiAL68ConfigEntry) -> bool:
     """Set up YUNZII AL68 from a config entry."""
@@ -276,7 +323,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: YunziiAL68ConfigEntry) 
     """Unload a YUNZII AL68 config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and not hass.config_entries.async_entries(DOMAIN):
-        for service_name in (SERVICE_NOTIFY, SERVICE_SET_LEDS, SERVICE_CLEAR_LEDS):
+        for service_name in (SERVICE_NOTIFY, SERVICE_SET_LEDS, SERVICE_CLEAR_LEDS, SERVICE_SHOW_TIME):
             if hass.services.has_service(DOMAIN, service_name):
                 hass.services.async_remove(DOMAIN, service_name)
     return unloaded

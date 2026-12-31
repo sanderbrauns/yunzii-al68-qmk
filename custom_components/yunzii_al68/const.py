@@ -12,6 +12,7 @@ EVENT_SET_BACKLIGHT = "yunzii_al68_set_backlight"
 EVENT_NOTIFY = "yunzii_al68_notify"
 EVENT_SET_LEDS = "yunzii_al68_set_leds"
 EVENT_CLEAR_LEDS = "yunzii_al68_clear_leds"
+EVENT_SHOW_TIME = "yunzii_al68_show_time"
 
 # Event fired on HA bus when a hotkey is pressed (drives Device Triggers)
 EVENT_KEYPRESS = "yunzii_al68_key"
@@ -25,6 +26,13 @@ WS_CMD_BRIDGE_STATUS = "yunzii_al68/bridge_status"
 SERVICE_NOTIFY = "notify"
 SERVICE_SET_LEDS = "set_leds"
 SERVICE_CLEAR_LEDS = "clear_leds"
+SERVICE_SHOW_TIME = "show_time"
+
+CLOCK_STYLES: tuple[str, ...] = (
+    "pair",
+    "scroll",
+    "static",
+)
 
 LED_ANIMATIONS: tuple[str, ...] = (
     "solid",
